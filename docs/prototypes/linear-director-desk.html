@@ -203,8 +203,8 @@
     .stepper .mono { width: 16px; text-align: center; font-size: 14px; }
 
     /* ---- 24h scrubber -------------------------------------------------------- */
-    .lane { display: grid; grid-template-columns: 84px minmax(0, 1fr); align-items: center; gap: 10px; height: 26px; }
-    .lane.dim { opacity: 0.35; }
+    .lane { height: 30px; }
+    .mark.dim { opacity: 0.3; }
     .track { position: relative; height: 100%; border-left: 1px solid var(--border); border-right: 1px solid var(--border); }
     .track::before { content: ""; position: absolute; left: 0; right: 0; top: 50%; border-top: 1px solid var(--border); }
     .mark { position: absolute; top: 50%; width: 18px; height: 18px; margin: -9px 0 0 -9px; border: 0; background: transparent; padding: 0; display: grid; place-items: center; }
@@ -212,7 +212,7 @@
     .mark.multi i { min-width: 14px; height: 14px; border-radius: 7px; padding: 0 3px; }
     .mark:hover i, .mark[aria-pressed="true"] i { background: var(--text); box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.16); }
     .now-line { position: absolute; top: -2px; bottom: -2px; border-left: 1px solid var(--text-3); }
-    .axis { position: relative; height: 16px; margin-left: 94px; font: 11px/16px var(--mono); color: var(--text-3); }
+    .axis { position: relative; height: 16px; font: 11px/16px var(--mono); color: var(--text-3); }
     .axis span { position: absolute; transform: translateX(-50%); }
     .axis span:first-child { transform: none; }
     .axis span:last-child { transform: translateX(-100%); }
@@ -628,25 +628,28 @@
 
     function scrubber() {
       const nowPct = Math.min(100, ((new Date(mockNow()).getHours() * 60 + new Date(mockNow()).getMinutes()) / 1440) * 100);
-      const lanes = ORDER.map((id) => {
-        const evs = S.log.filter((e) => e.dev === id && e.clip && (S.filterPet === 'all' || e.pet === S.filterPet)).map((e) => ({ e, pos: (minsOf(e.time) / 1440) * 100 })).sort((a, b) => a.pos - b.pos);
-        // Zero overlapping markers: anything closer than 1.8% of the day (~26 min)
-        // collapses into one counted marker instead of stacking.
-        const groups = [];
-        for (const m of evs) {
-          const g = groups[groups.length - 1];
-          if (g && m.pos - g.items[g.items.length - 1].pos < 1.8) g.items.push(m);
-          else groups.push({ items: [m] });
-        }
-        const marks = groups.map((g) => {
-          const pos = g.items.reduce((a, m) => a + m.pos, 0) / g.items.length;
-          const first = g.items[g.items.length - 1].e;
-          const label = g.items.length > 1 ? `${g.items.length} events, ${g.items[0].e.time} to ${first.time}, ${DEVICES[id].short}` : `${first.time} ${first.title}${first.pet ? ', ' + first.pet : ''}`;
-          const on = S.clip && g.items.some((m) => m.e.id === S.clip.id);
-          return `<button type="button" class="mark ${g.items.length > 1 ? 'multi' : ''}" style="left:${pos.toFixed(2)}%" data-act="clip" data-arg="${first.id}" aria-pressed="${!!on}" aria-label="${esc(label)}" title="${esc(label)}"><i>${g.items.length > 1 ? g.items.length : ''}</i></button>`;
-        }).join('');
-        return `<div class="lane ${S.filterDev !== 'all' && S.filterDev !== id ? 'dim' : ''}"><span class="t2 trunc" style="font-size:12px">${DEVICES[id].short}</span><div class="track">${marks}<span class="now-line" style="left:${nowPct.toFixed(2)}%" aria-hidden="true"></span></div></div>`;
+      // ONE unified track for every device. Anything closer than 1.8% of the day
+      // (~26 min) collapses into a single counted marker, so markers never overlap.
+      // The device filter dims what it excludes instead of moving it.
+      const evs = S.log.filter((e) => e.clip && (S.filterPet === 'all' || e.pet === S.filterPet)).map((e) => ({ e, pos: (minsOf(e.time) / 1440) * 100 })).sort((a, b) => a.pos - b.pos);
+      const groups = [];
+      for (const m of evs) {
+        const g = groups[groups.length - 1];
+        if (g && m.pos - g.items[g.items.length - 1].pos < 1.8) g.items.push(m);
+        else groups.push({ items: [m] });
+      }
+      const marks = groups.map((g) => {
+        const pos = g.items.reduce((a, m) => a + m.pos, 0) / g.items.length;
+        const hit = g.items.filter((m) => S.filterDev === 'all' || m.e.dev === S.filterDev);
+        const first = (hit[hit.length - 1] || g.items[g.items.length - 1]).e;
+        const label = g.items.length > 1
+          ? `${g.items.length} events, ${g.items[0].e.time} to ${g.items[g.items.length - 1].e.time}: ${g.items.map((m) => DEVICES[m.e.dev].short).filter((v, k, a) => a.indexOf(v) === k).join(', ')}`
+          : `${first.time} ${DEVICES[first.dev].short}: ${first.title}${first.pet ? ', ' + first.pet : ''}`;
+        const on = S.clip && g.items.some((m) => m.e.id === S.clip.id);
+        const shown = hit.length || g.items.length; // while filtering, count only what matches
+        return `<button type="button" class="mark ${shown > 1 ? 'multi' : ''} ${hit.length ? '' : 'dim'}" style="left:${pos.toFixed(2)}%" data-act="clip" data-arg="${first.id}" aria-pressed="${!!on}" aria-label="${esc(label)}" title="${esc(label)}"><i>${shown > 1 ? shown : ''}</i></button>`;
       }).join('');
+      const lanes = `<div class="lane"><div class="track">${marks}<span class="now-line" style="left:${nowPct.toFixed(2)}%" aria-hidden="true"></span></div></div>`;
       return `<div class="panel-body" style="display:flex;flex-direction:column;gap:4px">${lanes}
         <div class="axis" aria-hidden="true">${['00:00', '06:00', '12:00', '18:00', '24:00'].map((t, i) => `<span style="left:${i * 25}%">${t}</span>`).join('')}</div></div>`;
     }
