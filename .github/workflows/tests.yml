@@ -119,3 +119,21 @@ jobs:
       # No package.json needed — npx matches how it is run locally.
       - name: Check panel formatting
         run: npx prettier@3 --check petkit_local/web/static/js/*.js petkit_local/web/static/styles.css
+      - name: Check portal formatting
+        run: npx prettier@3 --check "portal/src/**/*.{ts,tsx,css}"
+
+  # The web portal (addon/portal). Type-checks and builds exactly what the
+  # Dockerfile's `portal` stage builds. Uses the runner's preinstalled Node
+  # rather than a setup action, so there is no third-party action to pin.
+  portal:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: addon/portal
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: Build
+        run: |
+          node --version
+          npm ci --no-audit --no-fund
+          npm run build

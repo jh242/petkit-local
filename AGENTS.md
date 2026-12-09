@@ -159,6 +159,8 @@ ruff check petkit_local/ tests/      # narrow lint gate; CI runs it too
 # CI checks this, so run it before pushing rather than after:
 npx prettier@3 --write addon/petkit_local/web/static/js/*.js addon/petkit_local/web/static/styles.css
 pytest tests/test_media_stitch.py    # one module
+# The web portal (addon/portal, React + Vite) — served at /portal/, built by the Dockerfile:
+cd addon/portal && npm ci && npm run build && npx prettier@3 --check "src/**/*.{ts,tsx,css}"
 # deploy to a HAOS box — code/Dockerfile only. If config.yaml itself changed, the Supervisor
 # caches it by mtime: rsync, `touch` it, `ha supervisor restart`, `ha addons update <addon>`.
 rsync -av --delete --exclude='__pycache__' --exclude='*.pyc' \

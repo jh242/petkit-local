@@ -54,6 +54,9 @@ def _build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--api-override-token-file", default=None,
                         help="Path to file containing the human-only cat-inside override secret "
                              "(env: PETKIT_API_OVERRIDE_TOKEN_FILE, or PETKIT_API_OVERRIDE_TOKEN)")
+    parser.add_argument("--portal-password-file", default=None,
+                        help="Path to file containing the web portal sign-in password "
+                             "(env: PETKIT_PORTAL_PASSWORD_FILE, or PETKIT_PORTAL_PASSWORD)")
     parser.add_argument("--allowed-devices", default=None,
                         help="Comma-separated allowlist of device IDs, serials, or MACs (env: PETKIT_ALLOWED_DEVICES)")
     parser.add_argument("--public-url", default=None,
@@ -135,6 +138,22 @@ def build_config(args: argparse.Namespace) -> Config:
                 config.api_override_token = p.read_text(encoding="utf-8").strip()
         elif os.environ.get("PETKIT_API_OVERRIDE_TOKEN"):
             config.api_override_token = os.environ["PETKIT_API_OVERRIDE_TOKEN"].strip()
+        portal_file = (args.portal_password_file
+                       or os.environ.get("PETKIT_PORTAL_PASSWORD_FILE", ""))
+        if portal_file:
+            # Fail CLOSED. This password is the only gate once the reverse
+            # proxy's basic_auth is gone, and a compose bind mount of a file
+            # that does not exist yet silently becomes an empty directory --
+            # starting anyway would put the whole panel on the internet.
+            p = Path(portal_file)
+            text = p.read_text(encoding="utf-8").strip() if p.is_file() else ""
+            if not text:
+                raise SystemExit(f"portal password file {portal_file} is missing or empty; "
+                                 "create it (e.g. `openssl rand -base64 24 > portal_password`) "
+                                 "or unset PETKIT_PORTAL_PASSWORD_FILE")
+            config.portal_password = text
+        elif os.environ.get("PETKIT_PORTAL_PASSWORD"):
+            config.portal_password = os.environ["PETKIT_PORTAL_PASSWORD"].strip()
         if args.allowed_devices is not None:
             config.allowed_devices = args.allowed_devices.strip()
         elif os.environ.get("PETKIT_ALLOWED_DEVICES"):

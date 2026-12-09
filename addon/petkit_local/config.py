@@ -275,6 +275,11 @@ class Config:
     #: `api_token` so an agent holding the Bearer token cannot bypass it.
     #: Empty disables the override entirely.
     api_override_token: str = ""
+    #: Password for the web portal's sign-in page (`web/portal.py`). When set,
+    #: every page and API on the web port requires either a `petkit_session`
+    #: cookie or the Bearer `api_token`, which is what lets Caddy's
+    #: `basic_auth` come off. Empty = no sign-in (HA Ingress / LAN installs).
+    portal_password: str = ""
     allowed_devices: str = ""
     public_url: str = ""
     go2rtc_api_listen: str = "127.0.0.1:1984"

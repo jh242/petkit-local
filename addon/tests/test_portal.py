@@ -1,0 +1,235 @@
+"""The web portal's sign-in, session cookie and auth gate (web/portal.py)."""
+from __future__ import annotations
+
+import tempfile
+import time
+
+from aiohttp.test_utils import TestClient, TestServer
+
+from petkit_local.devices.ble import BLERegistry
+from petkit_local.devices.registry import DeviceRegistry
+from petkit_local.web import portal
+from petkit_local.web.hub import EventHub
+from petkit_local.web.panel import create_panel_app
+
+
+def _app(**cfg):
+    reg = DeviceRegistry()
+    t5 = reg.get_or_create(101, "t5", serial_number="SN_T5")
+    t5.online = True
+    t5.state = {"petInTime": 1}
+    d4 = reg.get_or_create(102, "d4sh", serial_number="SN_D4")
+    d4.online = True
+    base = {"api_url": "", "media_root": "", "public_url": ""}
+    base.update(cfg)
+    return create_panel_app(reg, BLERegistry(), EventHub(), base, None), reg
+
+
+async def _client(app) -> TestClient:
+    c = TestClient(TestServer(app))
+    await c.start_server()
+    return c
+
+
+async def _login(c: TestClient, password: str = "pw"):
+    return await c.post("/portal/api/login", json={"password": password})
+
+
+async def test_open_install_is_unchanged():
+    """No password, no token: the HA Ingress / LAN behaviour, nothing gated."""
+    app, _ = _app()
+    c = await _client(app)
+    try:
+        assert (await c.get("/api/devices")).status == 200
+        assert (await c.get("/api/v1/devices")).status == 200
+        s = await (await c.get("/portal/api/session")).json()
+        assert s["authenticated"] is True and s["auth"] == "open"
+        assert s["login_required"] is False
+        # Nothing to sign in with.
+        assert (await _login(c)).status == 400
+    finally:
+        await c.close()
+
+
+async def test_password_gates_everything_but_the_shell():
+    app, _ = _app(portal_password="pw", api_token="tok")
+    c = await _client(app)
+    try:
+        # The old panel and its API are behind the sign-in now.
+        r = await c.get("/", allow_redirects=False)
+        assert r.status == 302 and r.headers["Location"].startswith("/portal/")
+        assert (await c.get("/api/devices")).status == 401
+        assert (await c.get("/api/v1/devices")).status == 401
+        assert (await c.get("/api/v1/auth/check")).status == 401
+        # Reachable without signing in: health, the SPA shell, the session probe.
+        assert (await c.get("/api/v1/health")).status == 200
+        assert (await c.get("/portal/")).status == 200
+        s = await (await c.get("/portal/api/session")).json()
+        assert s["authenticated"] is False and s["login_required"] is True
+
+        assert (await _login(c, "nope")).status == 401
+        r = await _login(c)
+        assert r.status == 200
+        cookie = r.cookies[portal.SESSION_COOKIE]
+        assert cookie["httponly"] and cookie["samesite"] == "Lax"
+
+        assert (await c.get("/api/devices")).status == 200
+        assert (await c.get("/api/v1/devices")).status == 200
+        assert (await c.get("/api/v1/auth/check")).status == 200
+        s = await (await c.get("/portal/api/session")).json()
+        assert s["auth"] == "session"
+
+        await c.post("/portal/api/logout")
+        assert (await c.get("/api/v1/devices")).status == 401
+    finally:
+        await c.close()
+
+
+async def test_bearer_still_works_with_a_password():
+    app, _ = _app(portal_password="pw", api_token="tok")
+    c = await _client(app)
+    try:
+        h = {"Authorization": "Bearer tok"}
+        assert (await c.get("/api/v1/devices", headers=h)).status == 200
+        assert (await c.get("/api/devices", headers=h)).status == 200
+    finally:
+        await c.close()
+
+
+async def test_password_without_token_still_protects_v1():
+    """`_check_auth` used to wave everything through when no api_token was set."""
+    app, _ = _app(portal_password="pw")
+    c = await _client(app)
+    try:
+        assert (await c.get("/api/v1/devices")).status == 401
+        await _login(c)
+        assert (await c.get("/api/v1/devices")).status == 200
+    finally:
+        await c.close()
+
+
+async def test_token_without_password_reports_no_way_in():
+    app, _ = _app(api_token="tok")
+    c = await _client(app)
+    try:
+        s = await (await c.get("/portal/api/session")).json()
+        assert s["authenticated"] is False and s["login_configured"] is False
+    finally:
+        await c.close()
+
+
+async def test_session_can_override_but_bearer_cannot():
+    app, reg = _app(portal_password="pw", api_token="tok", api_override_token="ovr")
+    c = await _client(app)
+    try:
+        h = {"Authorization": "Bearer tok"}
+        body = {"action": "clean", "force": True}
+        # The agent's Bearer token alone can never force the lock.
+        r = await c.post("/api/v1/devices/101/clean", json=body, headers=h)
+        assert r.status == 403
+        assert reg.get(101).command_queue == []
+
+        await _login(c)
+        s = await (await c.get("/portal/api/session")).json()
+        assert s["override_available"] is True
+        # Without force, a person is refused like anyone else.
+        r = await c.post("/api/v1/devices/101/clean", json={"action": "clean"})
+        assert r.status == 409
+        r = await c.post("/api/v1/devices/101/clean", json=body)
+        assert r.status == 200
+        assert (await r.json())["override"] is True
+        assert len(reg.get(101).command_queue) == 1
+    finally:
+        await c.close()
+
+
+async def test_no_override_secret_means_no_override_even_signed_in():
+    app, reg = _app(portal_password="pw")
+    c = await _client(app)
+    try:
+        await _login(c)
+        s = await (await c.get("/portal/api/session")).json()
+        assert s["override_available"] is False
+        r = await c.post("/api/v1/devices/101/clean", json={"action": "clean", "force": True})
+        assert r.status == 403
+        assert reg.get(101).command_queue == []
+    finally:
+        await c.close()
+
+
+async def test_cross_origin_write_with_cookie_is_refused():
+    app, reg = _app(portal_password="pw")
+    c = await _client(app)
+    try:
+        await _login(c)
+        r = await c.post("/api/v1/devices/101/clean", json={"action": "deodorize"},
+                         headers={"Origin": "https://evil.jackh.cloud"})
+        assert r.status == 403
+        assert reg.get(101).command_queue == []
+        host = f"{c.host}:{c.port}"
+        r = await c.post("/api/v1/devices/101/clean", json={"action": "deodorize"},
+                         headers={"Origin": f"http://{host}"})
+        assert r.status == 200
+    finally:
+        await c.close()
+
+
+async def test_login_is_throttled():
+    app, _ = _app(portal_password="pw")
+    c = await _client(app)
+    try:
+        fails = app[portal.PORTAL_LOGIN_FAILURES]
+        fails.extend([time.time()] * portal.LOGIN_MAX_FAILURES)
+        # Even the right password waits out the window.
+        assert (await _login(c)).status == 429
+        fails.clear()
+        assert (await _login(c)).status == 200
+    finally:
+        await c.close()
+
+
+def test_session_value_expiry_tamper_and_password_change():
+    app, _ = _app(portal_password="pw")
+    v = portal.make_session_value(app)
+    assert portal.session_is_valid(app, v)
+    exp, nonce, sig = v.split(".")
+    assert not portal.session_is_valid(app, f"{int(exp) + 1}.{nonce}.{sig}")
+    assert not portal.session_is_valid(app, v, now=int(exp) + 1)
+    # Changing the password signs every browser out.
+    app["cfg"]["portal_password"] = "new"
+    assert not portal.session_is_valid(app, v)
+
+
+def test_session_key_persists():
+    with tempfile.TemporaryDirectory() as d:
+        k1 = portal.load_session_key(d)
+        assert k1 == portal.load_session_key(d)
+    assert portal.load_session_key(None) != portal.load_session_key(None)
+
+
+async def test_device_list_carries_queue_and_transport():
+    app, reg = _app()
+    c = await _client(app)
+    try:
+        reg.get(102).command_queue.append({"x": 1})
+        devs = {d["id"]: d for d in (await (await c.get("/api/v1/devices")).json())["devices"]}
+        assert devs[102]["pending_commands"] == 1
+        assert devs[102]["transport"] == "heartbeat"
+        assert devs[102]["dual_hopper"] is True
+        assert devs[101]["pending_commands"] == 0
+    finally:
+        await c.close()
+
+
+def test_portal_password_file_fails_closed(monkeypatch, tmp_path):
+    """A missing password file must stop startup, not start an open panel."""
+    import pytest
+
+    from petkit_local.main.cli import build_config, parse_args
+
+    monkeypatch.setenv("PETKIT_PORTAL_PASSWORD_FILE", str(tmp_path / "nope"))
+    with pytest.raises(SystemExit):
+        build_config(parse_args(["--no-ha", "--data-dir", str(tmp_path)]))
+    (tmp_path / "pw").write_text("s3cret\n")
+    monkeypatch.setenv("PETKIT_PORTAL_PASSWORD_FILE", str(tmp_path / "pw"))
+    assert build_config(parse_args(["--no-ha", "--data-dir", str(tmp_path)])).portal_password == "s3cret"

@@ -75,6 +75,7 @@ from petkit_local.web.api.sounds import (
 )
 from petkit_local.web.api.talk import api_talk
 from petkit_local.web.api.timeline import api_event_detail, api_timeline
+from petkit_local.web.portal import setup_portal
 from petkit_local.web.api.v1 import (
     FeedRateLimiter, api_v1_clean, api_v1_device_detail, api_v1_devices,
     api_v1_events, api_v1_feed, api_v1_fountain, api_v1_health,
@@ -303,6 +304,9 @@ def create_panel_app(registry: DeviceRegistry, ble_registry: BLERegistry | None,
     app.router.add_get("/api/v1/media/latest", api_v1_media_latest)
     app.router.add_get("/api/v1/media/thumb/{path:.*}", api_v1_media_thumb)
     app.router.add_get("/api/v1/media/{path:.*}", api_v1_media_file)
+
+    # --- the web portal (SPA at /portal/, its sign-in, and the auth gate) ---
+    setup_portal(app)
     return app
 
 

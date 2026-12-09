@@ -50,6 +50,7 @@ from petkit_local.web.api.devices import DESTRUCTIVE_ACTIONS, _state_doc
 from petkit_local.web.api.media import (
     _has_media, _session_media_urls, api_media_file, api_media_thumb,
 )
+from petkit_local.web.portal import request_auth
 from petkit_local.web.appkeys import (
     BRIDGE, CFG, EVENT_STORE, FEED_GUARD, GO2RTC, HUB, PET_REGISTRY, REGISTRY,
 )
@@ -128,16 +129,12 @@ class FeedRateLimiter:
 
 
 def _check_auth(request: web.Request) -> web.Response | None:
-    """Verify `Authorization: Bearer <token>` when `api_token` is configured."""
-    expected = (request.app[CFG].get("api_token") or "").strip()
-    if not expected:
-        return None
-    header = request.headers.get("Authorization", "")
-    parts = header.split(None, 1)
-    if len(parts) != 2 or parts[0].lower() != "bearer":
-        return web.json_response({"ok": False, "error": "unauthorized"}, status=401)
-    provided = parts[1].strip()
-    if not hmac.compare_digest(provided, expected):
+    """Allow a valid Bearer `api_token` or a signed-in portal session.
+
+    With neither an API token nor a portal password configured, the API is as
+    open as the rest of the panel (HA Ingress / LAN installs).
+    """
+    if request_auth(request) is None:
         return web.json_response({"ok": False, "error": "unauthorized"}, status=401)
     return None
 
@@ -160,6 +157,10 @@ def _check_override(request: web.Request) -> str | None:
     expected = (request.app[CFG].get("api_override_token") or "").strip()
     if not expected:
         return "override is not enabled on this server (no api_override_token configured)"
+    if request_auth(request) == "session":
+        # A signed-in browser is a person at the portal, who held the
+        # override button; the secret's presence is what switches it on.
+        return None
     provided = request.headers.get(OVERRIDE_HEADER, "").strip()
     if not provided:
         return f"override requires the {OVERRIDE_HEADER} header"
@@ -260,6 +261,7 @@ def _serialize_device(d: Device, go2rtc: Any, public_url: str,
                 "name": e.name,
                 "value": val,
                 "unit": e.unit,
+                "binary": e.component == "binary_sensor",
             }
         elif e.component == "button" and e.key in ALL_ACTIONS and e.key not in DESTRUCTIVE_ACTIONS:
             safe_actions.append(e.key)
@@ -284,6 +286,13 @@ def _serialize_device(d: Device, go2rtc: Any, public_url: str,
         "online": d.online,
         "mqtt_connected": d.mqtt_connected,
         "last_seen": d.last_seen,
+        # What the portal needs to give honest queue feedback: the API can only
+        # say "queued", so pickup is reported when this drains to 0 on the
+        # device's next heartbeat. MQTT-connected devices are sent to directly.
+        "transport": "mqtt" if d.mqtt_connected else "heartbeat",
+        "pending_commands": len(d.command_queue),
+        "last_heartbeat": d.last_heartbeat or None,
+        "last_state_report": d.last_state_report or None,
         "is_camera": d.is_camera,
         "is_feeder": d.is_feeder,
         "is_litter": d.is_litter,
@@ -297,6 +306,7 @@ def _serialize_device(d: Device, go2rtc: Any, public_url: str,
         out["cat_inside"] = _cat_in_litter_box(d)
     if d.is_feeder:
         out["feed_cap"] = _feed_cap_status(d, feed_guard, cfg or {})
+        out["dual_hopper"] = d.device_type.lower() in DEVICE_TYPES_FEEDER_DUAL
     if include_detail:
         out["settings"] = d.config.get("settings", {})
         out["schedules"] = defaults.schedule_targets(d)

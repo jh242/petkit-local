@@ -75,3 +75,8 @@ GO2RTC = "go2rtc"
 
 #: Agent-safe `/api/v1` feed portion rate limiter, owned by `create_panel_app`.
 FEED_GUARD = "feed_guard"
+
+#: Web portal (`web/portal.py`): the cookie-signing secret and the recent
+#: failed sign-ins that throttle the login endpoint.
+PORTAL_KEY = "portal_key"
+PORTAL_LOGIN_FAILURES = "portal_login_failures"
