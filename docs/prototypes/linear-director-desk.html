@@ -14,6 +14,13 @@
     What is FAKED: the camera pictures, the event data, and time (the mock clock
     starts at 23:20). The "Prototype" panel bottom-right drives the scenarios and
     is not part of the product.
+
+    Admin parity (docs/PORTAL_ADMIN_PARITY.md): every Admin Console function has a
+    place here. Schedules (#/schedules) edits the four REAL schedule shapes in
+    their wire form; per-device settings, media uploads, sounds, accessories,
+    timezone, patchers, raw commands and removal live on a device's Settings and
+    Advanced tabs; recognition tuning and unrecognized ids are on Pets; adding a
+    device, retention, proxy/capture and logs are under Setup (#/setup).
   -->
   <style>
     :root {
@@ -250,6 +257,56 @@
     .gate-card { max-width: 340px; width: 100%; padding: 24px; display: flex; flex-direction: column; gap: 14px; text-align: center; }
     .gate-card .btn { padding: 10px; font-size: 14px; }
 
+    /* ---- Schedules: day map + editors ---------------------------------------- */
+    .daymap { display: grid; grid-template-columns: 210px minmax(0, 1fr); gap: 6px 12px; align-items: center; }
+    .daymap .lbl { font-size: 12px; color: var(--text-2); }
+    .dtrack { position: relative; height: 20px; border-radius: 4px; background: rgba(255, 255, 255, 0.02); border: 1px solid var(--border); }
+    .dtrack .empty { position: absolute; left: 8px; top: 0; font-size: 11px; line-height: 18px; color: var(--text-3); }
+    .dbar { position: absolute; top: 3px; bottom: 3px; border-radius: 3px; background: rgba(255, 255, 255, 0.24); }
+    .dbar.off { background: repeating-linear-gradient(135deg, rgba(255, 255, 255, 0.12) 0 3px, transparent 3px 7px); }
+    .dtick { position: absolute; top: 2px; bottom: 2px; width: 2px; margin-left: -1px; background: var(--text); border-radius: 1px; }
+    .dtick.off { background: var(--text-3); }
+    .dtick b { position: absolute; left: 6px; top: -1px; font: 400 10px/16px var(--mono); color: var(--text-2); white-space: nowrap; }
+    .daymap .axis { grid-column: 2; }
+    .daymap .now-line { top: -1px; bottom: -1px; }
+    .sched-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 9px 14px; }
+    .ed-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .ed-group { border: 1px solid var(--glass-border); border-radius: var(--r); padding: 10px; display: flex; flex-direction: column; gap: 8px; }
+    .daypick button { width: 34px; height: 26px; padding: 0; border-radius: var(--r-sm); border: 1px solid var(--border); background: transparent; font-size: 11px; color: var(--text-3); }
+    .daypick button[aria-pressed="true"] { background: var(--surface-active); color: var(--text); border-color: var(--border-strong); }
+    .input.time { width: 128px; }
+    .input.num { width: 70px; }
+    .input.auto { width: auto; }
+    textarea.input { resize: vertical; font: 12px/1.5 var(--mono); }
+    .dialog.xwide { width: min(780px, calc(100vw - 32px)); }
+    .dialog-body.scroll { max-height: 64vh; overflow-y: auto; }
+
+    /* ---- Settings, admin tables, logs ----------------------------------------- */
+    .set { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 9px 14px; }
+    .set .hint { font-size: 12px; color: var(--text-3); }
+    .kv { display: grid; grid-template-columns: 190px minmax(0, 1fr); gap: 8px 12px; }
+    .kv dt { color: var(--text-3); font-size: 12px; }
+    .kv dd { font: 12px/1.45 var(--mono); overflow-wrap: anywhere; }
+    .code { font: 11px/1.55 var(--mono); background: var(--well); border: 1px solid var(--border); border-radius: var(--r); padding: 10px 12px; max-height: 280px; overflow: auto; white-space: pre; color: var(--text-2); margin: 0; }
+    .logv { font: 11px/1.7 var(--mono); max-height: 380px; overflow: auto; }
+    .logv > div { display: grid; grid-template-columns: 66px 84px 54px minmax(0, 1fr); gap: 10px; padding: 0 14px; white-space: nowrap; }
+    .logv > div > :last-child { overflow: hidden; text-overflow: ellipsis; }
+    table.t { width: 100%; border-collapse: collapse; font-size: 12px; }
+    table.t th { text-align: left; font-weight: 500; color: var(--text-3); padding: 7px 14px; border-bottom: 1px solid var(--border); }
+    table.t td { padding: 8px 14px; border-top: 1px solid var(--border); vertical-align: middle; }
+    table.t tr:first-child td { border-top: 0; }
+    .btn.danger { color: var(--err); border-color: var(--err-border); background: var(--err-bg); }
+    .panel.danger { border-color: var(--err-border); }
+    .mug { position: relative; }
+    .mug .del { position: absolute; top: 2px; right: 2px; width: 16px; height: 16px; border-radius: 4px; border: 0; padding: 0; display: none; place-items: center; background: rgba(0, 0, 0, 0.7); color: var(--text); }
+    .mug:hover .del, .mug .del:focus-visible { display: grid; }
+    .crop { position: relative; width: 280px; height: 280px; margin: 0 auto; border-radius: var(--r); overflow: hidden; background: var(--well); }
+    .crop img { width: 100%; height: 100%; object-fit: cover; transform-origin: center; }
+    .crop::after { content: ""; position: absolute; inset: 0; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.4); border-radius: var(--r); pointer-events: none; }
+    details.adv > summary { cursor: pointer; padding: 10px 14px; color: var(--text-2); list-style: none; }
+    details.adv > summary::-webkit-details-marker { display: none; }
+    details.adv[open] > summary { border-bottom: 1px solid var(--border); }
+
     @media (max-width: 1180px) {
       .cols { grid-template-columns: minmax(0, 1fr); }
       .cam-foot .cam-meta { display: none; }
@@ -287,6 +344,11 @@
       x: '<path d="M18 6 6 18"/><path d="m6 6 12 12"/>',
       left: '<path d="m15 18-6-6 6-6"/>',
       right: '<path d="m9 18 6-6-6-6"/>',
+      cal: '<rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4"/><path d="M8 2v4"/><path d="M3 10h18"/>',
+      gear: '<path d="M12.2 2h-.4a2 2 0 0 0-2 2v.2a2 2 0 0 1-1 1.7l-.4.3a2 2 0 0 1-2 0l-.2-.1a2 2 0 0 0-2.7.7l-.2.4a2 2 0 0 0 .7 2.7l.2.1a2 2 0 0 1 1 1.7v.5a2 2 0 0 1-1 1.7l-.2.1a2 2 0 0 0-.7 2.7l.2.4a2 2 0 0 0 2.7.7l.2-.1a2 2 0 0 1 2 0l.4.3a2 2 0 0 1 1 1.7v.2a2 2 0 0 0 2 2h.4a2 2 0 0 0 2-2v-.2a2 2 0 0 1 1-1.7l.4-.3a2 2 0 0 1 2 0l.2.1a2 2 0 0 0 2.7-.7l.2-.4a2 2 0 0 0-.7-2.7l-.2-.1a2 2 0 0 1-1-1.7v-.5a2 2 0 0 1 1-1.7l.2-.1a2 2 0 0 0 .7-2.7l-.2-.4a2 2 0 0 0-2.7-.7l-.2.1a2 2 0 0 1-2 0l-.4-.3a2 2 0 0 1-1-1.7V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/>',
+      upload: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m17 8-5-5-5 5"/><path d="M12 3v12"/>',
+      download: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/><path d="M12 15V3"/>',
+      mic: '<rect x="9" y="2" width="6" height="12" rx="3"/><path d="M19 10v1a7 7 0 0 1-14 0v-1"/><path d="M12 18v4"/>',
       exit: '<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5"/><path d="M21 12H9"/>',
     };
     const ic = (name, size = 14) => `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${PATHS[name]}</svg>`;
@@ -343,13 +405,68 @@
         { id: 'resume', label: 'Resume', title: 'Resume the fountain?', body: 'Returns to the selected flow mode.', go: 'Resume' },
       ],
     };
+    // The UI shows weeks Monday-first. PetKit numbers weekdays with SUNDAY = 1
+    // (events/codes.py::WEEKDAY_NAMES), so convert only at this boundary.
     const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
-    const ALL = [0, 1, 2, 3, 4, 5, 6];
-    const SCHED_TYPES = {
-      t5: [['clean', 'Clean'], ['deodorize', 'Deodorize'], ['dnd', 'Do Not Disturb']],
-      d4sh: [['meal', 'Meal']],
-      w7h: [['flush', 'Flush'], ['refill', 'Refill'], ['water_change', 'Water change'], ...FLOW_MODES.map((m) => ['flow:' + m.id, 'Flow: ' + m.label])],
+    const toWire = (i) => ((i + 1) % 7) + 1;
+    const fromWire = (n) => (Number(n) + 5) % 7;
+    const rptToDays = (s) => [...new Set(String(s || '').split(',').filter(Boolean).map(fromWire))].sort((a, b) => a - b);
+    const daysToRpt = (days) => days.map(toWire).sort((a, b) => a - b).join(',');
+    // Schedule ranges count MINUTES since local midnight and run 0..1440; 1440 only
+    // ever appears as [0, 1440], PetKit's own "all day". A feeder meal's `t` alone
+    // counts SECONDS (web/api/schedules.py). An end below its start crosses midnight
+    // and is valid, so nothing here sorts, merges or "tidies" a schedule.
+    const m2c = (m) => (m >= 1440 ? '24:00' : `${pad(Math.floor(m / 60))}:${pad(m % 60)}`);
+    const c2m = (s) => { const [h, m] = String(s).split(':').map(Number); return Number.isInteger(h) && Number.isInteger(m) && h >= 0 && h < 24 && m >= 0 && m < 60 ? h * 60 + m : null; };
+    const isAllDay = (p) => p[0] === 0 && p[1] === 1440;
+    const POINT_TYPES = [[0, 'Clean'], [1, 'Deodorize']]; // codes.SCHEDULE_TYPES
+    // A sample per device. The real build lists every writable entity the device
+    // has (ha/categories.py), grouped the way the classic console groups them.
+    const SETTINGS = {
+      t5: [
+        { k: 'autoWork', label: 'Auto Clean', hint: 'Clean after each visit, once the cat has left.', type: 'switch' },
+        { k: 'stillTime', label: 'Cleaning Delay', hint: 'How long after a visit the clean starts.', type: 'number', min: 1, max: 60, unit: 'min' },
+        { k: 'avoidRepeat', label: 'Avoid Repeat Clean', hint: 'Skip a clean if one ran within the interval.', type: 'switch' },
+        { k: 'autoSpray', label: 'Auto Deodorizing', hint: 'Spray N60 after each clean.', type: 'switch' },
+        { k: 'kitten', label: 'Kitten Mode', hint: 'Stops auto-clean entirely. For cats under 1.5 kg.', type: 'switch' },
+        { k: 'sandType', label: 'Litter Type', hint: 'Changes how the drum levels and weighs.', type: 'select', opts: [['1', 'Bentonite'], ['2', 'Tofu'], ['3', 'Mixed']] },
+        { k: 'manualLock', label: 'Child Lock', hint: 'Locks the buttons on the box.', type: 'switch' },
+        { k: 'lightMode', label: 'Display', hint: 'Within the Screen Period on the Schedules page.', type: 'switch' },
+      ],
+      d4sh: [
+        { k: 'feedSound', label: 'Feed Sound', hint: 'Plays the selected sound before each meal.', type: 'switch' },
+        { k: 'volume', label: 'Volume', hint: 'Speaker volume for prompts and meal sounds.', type: 'number', min: 1, max: 9, unit: 'of 9' },
+        { k: 'eatDetection', label: 'Eat Detection', hint: 'Records a clip when a cat eats.', type: 'switch' },
+        { k: 'nightVision', label: 'Night Vision', type: 'select', opts: [['0', 'Auto'], ['1', 'On'], ['2', 'Off']] },
+        { k: 'microphone', label: 'Microphone', hint: 'Off mutes clip audio and live audio.', type: 'switch' },
+        { k: 'manualLock', label: 'Child Lock', hint: 'Locks the buttons on the feeder.', type: 'switch' },
+      ],
+      w7h: [
+        { k: 'autoFlush', label: 'Auto Flush', hint: 'Daily drain and flush, at the time on the Schedules page.', type: 'switch' },
+        { k: 'autoWaterChange', label: 'Auto Water Change', hint: 'Daily drain and refill, at the time on the Schedules page.', type: 'switch' },
+        { k: 'drinkDetection', label: 'Drink Detection', hint: 'Records a clip when a cat drinks.', type: 'switch' },
+        { k: 'lightMode', label: 'Indicator Light', type: 'switch' },
+        { k: 'manualLock', label: 'Child Lock', type: 'switch' },
+      ],
     };
+    // Device.CAPABILITY_TYPES: what the device is allowed to upload. Applied at its
+    // next storage-credentials poll, not pushed.
+    const CAPS = [
+      ['fullVideo', 'Playback', 'Continuous recording in ~4s chunks, plus the timelapse. The heaviest by far.'],
+      ['dynamicVideo', 'Clips', 'Short motion clips, the app’s “Highlight”.'],
+      ['eventImage', 'Snapshots', 'One poster per event, waste photos and stool analysis.'],
+      ['highLight', 'Highlights', 'No upload type observed for this yet.'],
+    ];
+    // web/api/patchers.py::ALL_PATCHERS. Linux models only; a run takes minutes
+    // because it waits out the device's reboots.
+    const PATCHERS = [
+      ['mqtt', 'MQTT', 'Lets the device accept this server’s broker certificate.'],
+      ['cloud', 'Cloud uploader', 'Lets the media uploader send to a local address.'],
+      ['cacert', 'CA certificate', 'Trusts this server’s certificate for media uploads.'],
+      ['camera', 'Local camera streaming', 'Swaps the cloud video client for a local streamer, for live view.'],
+      ['ssh', 'SSH', 'Dropbear on port 22 with your public key.'],
+      ['talk', 'Talk', 'Speaker sink for two-way talk.'],
+    ];
 
     let uid = 0;
     const S = {
@@ -392,18 +509,69 @@
         { id: 'e8', dev: 't5', pet: 'Bongo', title: 'Litter visit', time: '07:11', dur: 41, meta: '3.95 kg', waste: 0, clip: true },
         { id: 'e9', dev: 'd4sh', pet: 'Bongo', title: 'Breakfast (H1 + H2)', time: '07:00', dur: 96, meta: '2 portions', waste: 0, clip: true },
       ],
-      schedules: {
+      // Every schedule in its REAL wire shape (devices/defaults.py::schedule_targets).
+      // Four kinds across the product line, plus the fountain's two daily times,
+      // which are settings rather than a schedule.
+      sched: {
         t5: [
-          { id: 's1', name: 'Do Not Disturb', type: 'dnd', time: '23:30', end: '06:30', days: ALL, on: true },
-          { id: 's2', name: 'Morning deodorize', type: 'deodorize', time: '09:00', days: [0, 2, 4], on: false },
+          { target: 'schedule', name: 'Scheduled Cleaning & Deodorizing', kind: 'points', value: [{ id: 1, time: 180, repeats: '1,2,3,4,5,6,7', type: 0 }, { id: 2, time: 540, repeats: '3,5,7', type: 1 }] },
+          { target: 'distrubMultiRange', name: 'Cleaning Do Not Disturb', kind: 'ranges', hint: 'Auto-clean waits until the period ends.', value: [[1410, 390]] },
+          { target: 'lightMultiRange', name: 'Screen Period', kind: 'ranges', hint: 'When the display may be on.', value: [[420, 1320]] },
+          { target: 'toneMultiRange', name: 'Voice Undisturbed Period', kind: 'ranges', hint: 'Voice prompts stay quiet.', value: [[1320, 480]] },
+          { target: 'cameraMultiNew', name: 'Shooting Period', kind: 'weekly', hint: 'When the camera records.', value: [{ enable: 1, rpt: '1,2,3,4,5,6,7', time: [[0, 1440]] }] },
         ],
         d4sh: [
-          { id: 's3', name: 'Breakfast', type: 'meal', time: '07:00', days: ALL, h1: 1, h2: 1, on: true },
-          { id: 's4', name: 'Afternoon snack', type: 'meal', time: '13:30', days: ALL, h1: 1, h2: 0, on: true },
-          { id: 's5', name: 'Dinner', type: 'meal', time: '19:00', days: ALL, h1: 1, h2: 1, on: true },
+          { target: 'feed_schedule', name: 'Feeding Schedule', kind: 'feed', hint: 'Runs on the feeder itself. Scheduled meals do not count against the 6h cap on manual feeds.', value: { schedule: [
+            { re: '2,3,4,5,6', it: [{ id: 'n_25200', t: 25200, a1: 1, a2: 1 }, { id: 'n_48600', t: 48600, a1: 1, a2: 0 }, { id: 'n_68400', t: 68400, a1: 1, a2: 1 }] },
+            { re: '1,7', it: [{ id: 'n_28800', t: 28800, a1: 1, a2: 1 }, { id: 'n_68400', t: 68400, a1: 1, a2: 1 }] },
+          ] } },
+          { target: 'lightMultiRange', name: 'Indicator Light Period', kind: 'ranges', value: [[0, 1440]] },
+          { target: 'cameraMultiRange', name: 'Shooting Period', kind: 'weekly', hint: 'When the camera records.', value: [{ enable: 1, rpt: '2,3,4,5,6', time: [[360, 1380]] }, { enable: 0, rpt: '1,7', time: [[0, 1440]] }] },
+          { target: 'detectMultiRange', name: 'Detection Period', kind: 'ranges', hint: 'When eat detection may record.', value: [] },
         ],
-        w7h: [{ id: 's6', name: 'Nightly water change', type: 'water_change', time: '03:00', days: ALL, on: true }],
+        w7h: [
+          { target: 'flushTime', name: 'Drain & Flush', kind: 'daily', setting: 'autoFlush', hint: 'Daily, while Auto Flush is on.', value: { t: 10800 } },
+          { target: 'waterChangeTime', name: 'Drain & Refill', kind: 'daily', setting: 'autoWaterChange', hint: 'Daily, while Auto Water Change is on.', value: { t: 12600 } },
+        ],
       },
+      schedDay: null, // Mon=0; null means "today"
+      sync: {}, // `${dev}:${key}` -> saved here, not yet picked up by the device
+      settings: {
+        t5: { autoWork: true, stillTime: 5, avoidRepeat: true, autoSpray: true, kitten: false, sandType: '1', manualLock: false, lightMode: true },
+        d4sh: { feedSound: true, volume: 5, eatDetection: true, nightVision: '0', microphone: true, manualLock: false },
+        w7h: { autoFlush: true, autoWaterChange: true, drinkDetection: true, lightMode: false, manualLock: true },
+      },
+      caps: {
+        t5: { fullVideo: false, dynamicVideo: true, eventImage: true, highLight: false },
+        d4sh: { fullVideo: false, dynamicVideo: true, eventImage: true, highLight: false },
+        w7h: { fullVideo: false, dynamicVideo: true, eventImage: true, highLight: false },
+      },
+      tz: { t5: '-5', d4sh: '-5', w7h: '0' }, // w7h was provisioned before the field was sent
+      debugLogs: { t5: false, d4sh: true, w7h: false },
+      patched: { t5: ['mqtt', 'cloud', 'cacert', 'camera'], d4sh: ['mqtt', 'cloud', 'cacert', 'camera', 'talk'], w7h: ['cacert'] },
+      sounds: [
+        { id: 'snd1', name: 'Dinner bell', len: 3, selected: true },
+        { id: 'snd2', name: 'Pebble, come here', len: 2, selected: false },
+      ],
+      talking: false,
+      ble: [{ id: 'b1', parent: 't5', name: 'Pura Air', model: 'K3', mac: 'A4:C1:38:2F:9E:10', liquid: 62, battery: 88, readAt: BASE - 12 * 60e3 }],
+      devTab: 'overview',
+      setupTab: 'add',
+      server: { proxy: false, capture: false, upstream: 'api.petkt.com', dns: '1.1.1.1', retention: { fullVideo: 3, cloudDouble: 7, dynamicVideo: 30, eventImage: 90, wasteCheck: 90, healthPic: 365, blocked: 180 } },
+      captures: [{ name: 'capture-2026-12-07T21-14.jsonl', size: '4.2 MB' }, { name: 'capture-2026-11-30T08-02.jsonl', size: '11.8 MB' }],
+      blocked: [
+        { at: '2026-12-08 03:12', dev: 'd4sh', rule: 'ota', what: 'Firmware URL in dev_ota_check' },
+        { at: '2026-12-06 19:40', dev: 't5', rule: 'mqtt_host', what: 'Upstream MQTT host in dev_iot_device_info' },
+      ],
+      traffic: [],
+      trafficOpts: { hideHb: true, follow: true },
+      devlog: { dev: 'd4sh', grep: '' },
+      prov: { running: false, steps: [] },
+      ai: {
+        t5: { on: true, score: 25, area: 6000, loaded: ['p1', 'p2'] },
+        d4sh: { on: true, score: 25, area: 6000, loaded: ['p1'] },
+      },
+      unbound: [{ ref: '300112876', seen: 4, last: '07:11', dev: 't5' }],
       pets: [
         { id: 'p1', name: 'Pebble', faces: [null, null, null], seed: 7, base: 4.55, drift: 0.002 },
         { id: 'p2', name: 'Bongo', faces: [null, null], seed: 23, base: 3.95, drift: 0 },
@@ -411,13 +579,19 @@
     };
 
     // ---------------------------------------------------------------- routing
-    const hashFor = (r) => (r.view === 'device' ? `#/devices/${r.dev}` : `#/${r.view}`);
+    const DEV_TABS = [['overview', 'Overview'], ['settings', 'Settings'], ['advanced', 'Advanced']];
+    const SETUP_TABS = [['add', 'Add device'], ['server', 'Server'], ['proxy', 'Proxy & capture'], ['logs', 'Logs']];
+    const hashFor = (r) => (r.view === 'device' ? `#/devices/${r.dev}${S.devTab !== 'overview' ? '/' + S.devTab : ''}` : r.view === 'setup' ? `#/setup/${S.setupTab}` : `#/${r.view}`);
     function parseHash() {
-      const m = location.hash.match(/^#\/devices\/(\w+)$/);
-      if (m && DEVICES[m[1]]) return { view: 'device', dev: m[1] };
-      return { view: location.hash === '#/pets' ? 'pets' : 'cameras', dev: null };
+      let m = location.hash.match(/^#\/devices\/(\w+)(?:\/(\w+))?$/);
+      if (m && DEVICES[m[1]]) { S.devTab = DEV_TABS.some((t) => t[0] === m[2]) ? m[2] : 'overview'; return { view: 'device', dev: m[1] }; }
+      m = location.hash.match(/^#\/setup(?:\/(\w+))?$/);
+      if (m) { S.setupTab = SETUP_TABS.some((t) => t[0] === m[1]) ? m[1] : 'add'; return { view: 'setup', dev: null }; }
+      return { view: ['#/pets', '#/schedules'].includes(location.hash) ? location.hash.slice(2) : 'cameras', dev: null };
     }
-    function nav(view, dev = null) {
+    function nav(view, dev = null, tab = null) {
+      if (view === 'device' && (tab || dev !== S.route.dev)) S.devTab = tab || 'overview';
+      if (view === 'setup' && tab) S.setupTab = tab;
       S.route = { view, dev };
       S.popover = null;
       S.dialog = null;
@@ -606,6 +780,7 @@
           <div>
             ${item(r.view === 'cameras', 'nav', 'cameras', ic('video'), 'Cameras', 'C')}
             ${item(r.view === 'pets', 'nav', 'pets', ic('heart'), 'Pets', 'P')}
+            ${item(r.view === 'schedules', 'nav', 'schedules', ic('cal'), 'Schedules', 'S', Object.keys(S.sync).length ? '<span class="dot warn pulse" title="Changes waiting for a heartbeat"></span>' : '')}
           </div>
           <div>
             <div class="nav-label">Devices</div>
@@ -617,7 +792,8 @@
           </div>
           <div style="margin-top:auto">
             <div class="row t3" style="padding:6px 8px;font-size:11px"><span class="dot ok"></span><span class="mono">${S.proto.transport === 'mqtt' ? 'MQTT' : 'HTTP heartbeat ~15s'}</span></div>
-            <a class="nav-item" href="/admin" data-act="admin">${ic('out')}<span class="grow">Admin Console (/admin) ↗</span></a>
+            ${item(r.view === 'setup', 'nav', 'setup', ic('gear'), 'Setup', ',')}
+            <a class="nav-item" href="/admin" data-act="admin">${ic('out')}<span class="grow">Classic admin (/admin) ↗</span></a>
             <button type="button" class="nav-item" data-act="signout">${ic('exit')}<span class="grow">Sign out</span></button>
           </div>
         </nav>`;
@@ -754,7 +930,7 @@
             <button type="button" class="btn primary" data-act="feed-open" ${busy || capped ? 'disabled' : ''} aria-haspopup="dialog">Dispense…</button>
             <span class="t3">H1 0–3 + H2 0–3, at most ${S.feedPerCall} portions per call</span>
           </div>
-          ${S.deferred.length ? `<div><div class="t2" style="margin-bottom:4px">Deferred one-off feeds</div><div class="rows">${S.deferred.map((f) => `<div class="row between" style="padding:6px 0"><span><span class="mono">${f.at}</span> <span class="t2">· H1 ${f.h1} · H2 ${f.h2} · counts against the cap when it runs</span></span><button type="button" class="btn ghost icon" data-act="deferred-del" data-arg="${f.id}" aria-label="Cancel deferred feed at ${f.at}">${ic('x', 12)}</button></div>`).join('')}</div></div>` : ''}`;
+          ${S.deferred.length ? `<div><div class="row between" style="margin-bottom:4px"><span class="t2">One-off feeds</span><button type="button" class="btn ghost" data-act="goto-sched" data-arg="d4sh">Manage on Schedules</button></div>${oneOffRows()}</div>` : ''}`;
       } else {
         body = `<div style="display:flex;flex-direction:column;gap:6px">
             <span class="t2" id="flow-label">Flow mode</span>
@@ -768,33 +944,182 @@
         <div class="panel-body" style="display:flex;flex-direction:column;gap:12px">${offline}${body}</div></section>`;
     }
 
-    const dayText = (days) => (days.length === 7 ? 'Daily' : days.length ? days.map((i) => DAYS[i]).join(' · ') : 'Never');
-    function schedSpec(dev, s) {
-      if (s.type === 'meal') return `H1 ${s.h1} · H2 ${s.h2}`;
-      if (s.type === 'dnd') return `Auto-clean paused until ${s.end}`;
-      return (SCHED_TYPES[dev].find((t) => t[0] === s.type) || ['', s.type])[1];
+    const dayText = (days) => {
+      const k = days.join('');
+      if (days.length === 7) return 'Daily';
+      if (k === '01234') return 'Weekdays';
+      if (k === '56') return 'Weekends';
+      return days.length ? days.map((i) => DAYS[i]).join(' · ') : 'No days';
+    };
+    const todayIdx = () => (new Date(mockNow()).getDay() + 6) % 7;
+    const syncTag = (key) => (S.sync[key] ? '<span class="chip warn"><span class="dot warn pulse"></span>Syncs on next heartbeat</span>' : '');
+    // HTTP devices get a write on their next heartbeat; MQTT devices at once. Either
+    // way it is stored here first, so a device that is offline gets it on return.
+    function syncLater(key) {
+      if (S.proto.transport === 'mqtt') return;
+      S.sync[key] = true;
+      setTimeout(() => { delete S.sync[key]; render(); }, S.proto.fast ? 2500 : 9000);
     }
-    function schedulePanel(dev) {
-      const list = S.schedules[dev].slice().sort((a, b) => a.time.localeCompare(b.time));
-      return `<section class="panel" aria-label="Schedule"><div class="panel-head"><h2>Schedule</h2><button type="button" class="btn" data-act="sched-edit" data-arg="${dev}:new">${ic('plus', 12)}Add</button></div>
-        ${list.length ? `<div class="rows">${list.map((s) => `<div class="row" style="padding:8px 14px">
-            <span class="mono" style="width:44px">${s.time}</span>
-            <div class="grow"><div class="trunc">${esc(s.name)}</div><div class="t3 trunc">${dayText(s.days)} · ${esc(schedSpec(dev, s))}${s.sync ? ' · <span style="color:var(--warn)">syncs on next heartbeat</span>' : ''}</div></div>
-            <button type="button" class="switch" role="switch" aria-checked="${s.on}" data-act="sched-toggle" data-arg="${dev}:${s.id}" aria-label="${esc(s.name)} enabled"></button>
-            <button type="button" class="btn ghost icon" data-act="sched-edit" data-arg="${dev}:${s.id}" aria-label="Edit ${esc(s.name)}">${ic('edit', 13)}</button>
-            <button type="button" class="btn ghost icon" data-act="sched-del" data-arg="${dev}:${s.id}" aria-label="Delete ${esc(s.name)}">${ic('trash', 13)}</button>
-          </div>`).join('')}</div>` : `<div class="panel-body t3">No schedule yet.</div>`}
-      </section>`;
+    const savedMsg = (dev) => (S.proto.transport === 'mqtt' ? `Saved and sent to ${DEVICES[dev].short} over MQTT.` : `Saved. ${DEVICES[dev].short} picks it up on its next heartbeat.`);
+    const schedTarget = (dev, target) => S.sched[dev].find((t) => t.target === target);
+    const rangeText = (p) => (isAllDay(p) ? 'All day' : `${m2c(p[0])}–${m2c(p[1])}${p[1] < p[0] ? ' (+1 day)' : ''}`);
+    const pointLabel = (type) => (POINT_TYPES.find((x) => x[0] === Number(type)) || [0, 'Job ' + type])[1];
+    function schedShort(dev, t) {
+      const v = t.value;
+      if (t.kind === 'ranges') return v.length ? v.map(rangeText).join(', ') : 'Not set';
+      if (t.kind === 'weekly') return v.length ? v.map((e) => `${dayText(rptToDays(e.rpt))} ${e.time.map(rangeText).join(', ')}${e.enable ? '' : ' (off)'}`).join(' · ') : 'Not set';
+      if (t.kind === 'points') return v.length ? v.slice().sort((a, b) => a.time - b.time).map((p) => `${m2c(p.time)} ${pointLabel(p.type)} ${dayText(rptToDays(p.repeats))}`).join(' · ') : 'Not set';
+      if (t.kind === 'feed') return v.schedule.length ? v.schedule.map((g) => `${dayText(rptToDays(g.re))}: ${g.it.length} meal${g.it.length === 1 ? '' : 's'}`).join(' · ') : 'No meals';
+      return S.settings[dev][t.setting] ? `Daily ${m2c(Math.floor(v.t / 60))}` : `Off · ${m2c(Math.floor(v.t / 60))} when on`;
+    }
+
+    // ---- one 24h strip per schedule, for one chosen weekday
+    function dayMap(dev, day) {
+      const isToday = day === todayIdx();
+      const nowPct = ((new Date(mockNow()).getHours() * 60 + new Date(mockNow()).getMinutes()) / 1440) * 100;
+      const pct = (m) => `${((m / 1440) * 100).toFixed(2)}%`;
+      const bars = (pairs, off) => pairs.flatMap((p) => (p[0] === p[1] ? [] : p[1] > p[0] ? [[p[0], p[1]]] : [[p[0], 1440], [0, p[1]]]))
+        .map(([a, b]) => `<i class="dbar ${off ? 'off' : ''}" style="left:${pct(a)};width:${pct(b - a)}" title="${m2c(a)}–${m2c(b)}"></i>`).join('');
+      const tick = (m, label, off) => `<i class="dtick ${off ? 'off' : ''}" style="left:${pct(m)}" title="${m2c(m)} ${esc(label)}"><b>${esc(label)}</b></i>`;
+      const rows = S.sched[dev].map((t) => {
+        const v = t.value;
+        let inner = '';
+        if (t.kind === 'ranges') inner = bars(v);
+        else if (t.kind === 'weekly') inner = v.filter((e) => rptToDays(e.rpt).includes(day)).map((e) => bars(e.time, !e.enable)).join('');
+        else if (t.kind === 'points') inner = v.filter((p) => rptToDays(p.repeats).includes(day)).map((p) => tick(p.time, pointLabel(p.type))).join('');
+        else if (t.kind === 'feed') inner = v.schedule.filter((g) => rptToDays(g.re).includes(day)).flatMap((g) => g.it).map((m) => tick(Math.floor(m.t / 60), `${m.a1}+${m.a2}`)).join('');
+        else inner = tick(Math.floor(v.t / 60), '', !S.settings[dev][t.setting]);
+        return `<span class="lbl trunc">${esc(t.name)}</span><div class="dtrack">${inner || '<span class="empty">Nothing on this day</span>'}${isToday ? `<span class="now-line" style="left:${nowPct.toFixed(2)}%" aria-hidden="true"></span>` : ''}</div>`;
+      }).join('');
+      return `<div class="panel-body daymap" aria-label="${DEVICES[dev].short} schedules on ${DAYS[day]}">${rows}
+        <div class="axis" aria-hidden="true">${['00:00', '06:00', '12:00', '18:00', '24:00'].map((x, i) => `<span style="left:${i * 25}%">${x}</span>`).join('')}</div></div>`;
+    }
+
+    const fmtDate = (iso) => {
+      const d = new Date(iso + 'T00:00'), t = new Date(mockNow());
+      t.setHours(0, 0, 0, 0);
+      const diff = Math.round((d - t) / 864e5);
+      return diff === 0 ? 'Today' : diff === 1 ? 'Tomorrow' : `${DAYS[(d.getDay() + 6) % 7]} ${d.getDate()} ${d.toLocaleString('en', { month: 'short' })}`;
+    };
+    const isoDay = (offset = 0) => { const d = new Date(mockNow() + offset * 864e5); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
+    function oneOffRows() {
+      if (!S.deferred.length) return '<p class="t3">None scheduled.</p>';
+      return `<div class="rows">${S.deferred.slice().sort((a, b) => (a.date + a.at).localeCompare(b.date + b.at)).map((f) => `<div class="row between" style="padding:6px 0">
+        <span><span class="mono">${fmtDate(f.date)} ${f.at}</span> <span class="t2">· H1 ${f.h1} · H2 ${f.h2}</span></span>
+        <button type="button" class="btn ghost icon" data-act="deferred-del" data-arg="${f.id}" aria-label="Cancel the one-off feed at ${f.at}">${ic('x', 12)}</button></div>`).join('')}</div>`;
+    }
+
+    function schedulesView() {
+      const today = todayIdx(), day = S.schedDay ?? today;
+      return `<div class="page">
+        <header class="page-head row between wrap">
+          <div><h1>Schedules</h1><p class="t2">What each device does on its own. Saved here first, then served to the device: on its next heartbeat over HTTP, at once over MQTT.</p></div>
+          <div class="seg" role="group" aria-label="Day shown">${DAYS.map((n, i) => `<button type="button" data-act="sched-day" data-arg="${i}" aria-pressed="${day === i}">${n}${i === today ? ' · today' : ''}</button>`).join('')}</div>
+        </header>
+        ${ORDER.map((dev) => {
+          const d = DEVICES[dev];
+          const pend = S.sched[dev].some((t) => S.sync[`${dev}:${t.target}`]);
+          return `<section class="panel" id="sched-${dev}" aria-label="${d.short} schedules">
+            <div class="panel-head"><div class="row"><span class="dot ${S.cams[dev].online ? 'ok' : 'err'}"></span><h2>${d.short}</h2><span class="t3">${d.kind} · ${d.room}</span></div>
+              <div class="row">${pend ? '<span class="chip warn"><span class="dot warn pulse"></span>Syncs on next heartbeat</span>' : ''}<button type="button" class="btn ghost" data-act="nav-dev" data-arg="${dev}">Device ${ic('right', 12)}</button></div></div>
+            ${dayMap(dev, day)}
+            <div class="rows" style="border-top:1px solid var(--border)">${S.sched[dev].map((t) => `<div class="sched-row">
+              <div style="min-width:0"><div class="row"><span class="trunc">${esc(t.name)}</span>${S.sync[`${dev}:${t.target}`] ? '<span class="dot warn pulse" title="Syncs on next heartbeat"></span>' : ''}</div>
+                <div class="t3 trunc mono" style="font-size:12px">${esc(schedShort(dev, t))}</div>${t.hint ? `<div class="t3 trunc">${esc(t.hint)}</div>` : ''}</div>
+              <button type="button" class="btn" data-act="sched-open" data-arg="${dev}:${t.target}" aria-haspopup="dialog">${ic('edit', 12)}Edit</button></div>`).join('')}
+            ${dev === 'd4sh' ? `<div class="panel-body" style="display:flex;flex-direction:column;gap:6px">
+                <div class="row between"><div><div>One-off feeds</div><div class="t3">Run once at a date and time, then disappear. They count against the 6h cap when they run.</div></div>
+                <button type="button" class="btn" data-act="oneoff-open" aria-haspopup="dialog">${ic('plus', 12)}Add</button></div>${oneOffRows()}</div>` : ''}
+            ${dev === 'w7h' ? `<div class="panel-body t3">The fountain’s firmware also reads five do-not-disturb and light periods. They appear here once the server can serve them back (dev_multi_config for the W7H is still to come), so nothing is offered that the device would never receive.</div>` : ''}
+            </div></section>`;
+        }).join('')}
+      </div>`;
+    }
+
+    // ---- device page: Overview / Settings / Advanced
+    function schedSummary(dev) {
+      return `<section class="panel" aria-label="Schedules"><div class="panel-head"><h2>Schedules</h2><button type="button" class="btn" data-act="goto-sched" data-arg="${dev}">${ic('cal', 12)}Edit on Schedules</button></div>
+        <div class="rows">${S.sched[dev].map((t) => `<div class="sched-row"><span class="trunc">${esc(t.name)}</span><span class="t3 mono trunc" style="font-size:12px;max-width:260px">${esc(schedShort(dev, t))}</span></div>`).join('')}</div></section>`;
+    }
+    function settingRow(dev, s) {
+      const v = S.settings[dev][s.k], key = `${dev}:${s.k}`, arg = `${dev}:${s.k}`;
+      let ctl;
+      if (s.type === 'switch') ctl = `<button type="button" class="switch" role="switch" aria-checked="${!!v}" data-act="set-toggle" data-arg="${arg}" aria-label="${esc(s.label)}"></button>`;
+      else if (s.type === 'select') ctl = `<select class="input auto" data-commit="set-value" data-arg="${arg}" data-fid="set-${arg}" aria-label="${esc(s.label)}">${s.opts.map(([o, l]) => `<option value="${o}" ${String(v) === o ? 'selected' : ''}>${l}</option>`).join('')}</select>`;
+      else ctl = `<span class="row"><input type="number" class="input num mono" min="${s.min}" max="${s.max}" value="${v}" data-commit="set-value" data-arg="${arg}" data-fid="set-${arg}" aria-label="${esc(s.label)} in ${s.unit}"><span class="t3">${s.unit}</span></span>`;
+      return `<div class="set"><div style="min-width:0"><div class="row">${esc(s.label)}${S.sync[key] ? '<span class="dot warn pulse" title="Syncs on next heartbeat"></span>' : ''}</div>${s.hint ? `<div class="hint">${esc(s.hint)}</div>` : ''}</div>${ctl}</div>`;
+    }
+    function settingsTab(dev) {
+      const pend = SETTINGS[dev].some((s) => S.sync[`${dev}:${s.k}`]);
+      const caps = `<section class="panel" aria-label="Media uploads"><div class="panel-head"><h2>Media uploads</h2>${S.caps[dev] && CAPS.some(([k]) => S.sync[`${dev}:cap-${k}`]) ? '<span class="t3">applies at the device’s next storage poll</span>' : ''}</div>
+        <div class="rows">${CAPS.map(([k, label, hint]) => `<div class="set"><div><div>${label}</div><div class="hint">${hint}</div></div><button type="button" class="switch" role="switch" aria-checked="${S.caps[dev][k]}" data-act="cap-toggle" data-arg="${dev}:${k}" aria-label="Upload ${label}"></button></div>`).join('')}</div></section>`;
+      const sounds = dev !== 'd4sh' ? '' : `<section class="panel" aria-label="Sounds and talk"><div class="panel-head"><h2>Sounds & talk</h2>${pendingChip(dev)}</div>
+        <div class="rows">${S.sounds.map((s) => `<div class="set"><div class="row" style="min-width:0"><span class="trunc">${esc(s.name)}</span><span class="t3 mono">${s.len}s</span>${s.selected ? '<span class="chip">Meal sound</span>' : ''}</div>
+          <div class="row"><button type="button" class="btn" data-act="sound-play" data-arg="${s.id}" ${S.pending[dev] || !S.cams[dev].online ? 'disabled' : ''} aria-haspopup="dialog">${ic('play', 11)}Play</button>
+          ${s.selected ? '' : `<button type="button" class="btn ghost" data-act="sound-select" data-arg="${s.id}">Use for meals</button>`}
+          <button type="button" class="btn ghost icon" data-act="sound-del" data-arg="${s.id}" aria-label="Delete ${esc(s.name)}">${ic('trash', 13)}</button></div></div>`).join('')}</div>
+        <div class="panel-body row between wrap" style="border-top:1px solid var(--border)">
+          <label class="btn">${ic('upload', 12)}Upload sound<input type="file" accept="audio/*" class="sr" data-input="sound-upload" data-fid="sound-upload" aria-label="Upload a sound to YumShare"></label>
+          ${S.patched[dev].includes('talk')
+            ? `<button type="button" class="btn ${S.talking ? 'warn' : ''}" data-act="talk" aria-pressed="${S.talking}">${ic('mic', 12)}${S.talking ? 'Stop talking' : 'Talk through the speaker'}</button>`
+            : '<span class="t3">Talk needs the Talk patcher (Advanced).</span>'}
+        </div>${S.talking ? '<div class="panel-body t2" role="status" style="border-top:1px solid var(--border)">Your microphone is going to the feeder’s speaker. Listening is muted while you talk, so there is no echo.</div>' : ''}</section>`;
+      const acc = S.ble.filter((b) => b.parent === dev);
+      const ble = dev !== 't5' ? '' : `<section class="panel" aria-label="Bluetooth accessories"><div class="panel-head"><h2>Bluetooth accessories</h2><button type="button" class="btn" data-act="ble-pair-open" aria-haspopup="dialog">${ic('plus', 12)}Pair</button></div>
+        ${acc.length ? `<div class="rows">${acc.map((b) => `<div class="set"><div style="min-width:0"><div>${esc(b.name)} <span class="t3">${b.model} · <span class="mono">${b.mac}</span></span></div>
+            <div class="hint mono">Liquid ${b.liquid}% · battery ${b.battery}% · read <span data-live="ago" data-arg="${b.readAt}"></span></div></div>
+          <div class="row"><button type="button" class="btn ghost" data-act="ble-read" data-arg="${b.id}">Read now</button>
+            <button type="button" class="btn" data-act="ble-spray" data-arg="${b.id}" ${S.pending[dev] ? 'disabled' : ''} aria-haspopup="dialog">Spray</button>
+            <button type="button" class="btn ghost icon" data-act="ble-unpair" data-arg="${b.id}" aria-label="Unpair ${esc(b.name)}">${ic('trash', 13)}</button></div></div>`).join('')}</div>`
+          : '<div class="panel-body t3">Nothing paired. An accessory only reports when this box opens a Bluetooth session to it.</div>'}</section>`;
+      return `<div class="cols">
+        <div class="stack"><section class="panel" aria-label="Device settings"><div class="panel-head"><h2>Settings</h2>${pend ? '<span class="t3">changes sync on the next heartbeat</span>' : ''}</div>
+          <div class="rows">${SETTINGS[dev].map((s) => settingRow(dev, s)).join('')}</div></section></div>
+        <div class="stack">${caps}${sounds}${ble}</div></div>`;
+    }
+    const TZ = ['-8', '-7', '-6', '-5', '-4', '0', '1', '2', '5.5', '5.75', '8', '9', '10'];
+    const tzLabel = (v) => { const n = Number(v), a = Math.abs(n); return `UTC${n < 0 ? '−' : '+'}${pad(Math.floor(a))}:${pad(Math.round((a % 1) * 60))}`; };
+    function stateDoc(dev) {
+      const base = { t5: { petInTime: S.catInside ? 1 : 0, sandWeight: 2500, boxFull: 0, sprayLeftDays: 30, wifi: { rssi: -60 }, workState: 0, lightState: 0, refreshState: 0, deviceStatus: 1 },
+        d4sh: { food1: 1, food2: 1, feeding: 0, bowl: 13, door: 0, wifi: { rssi: -61 }, eating: 0 },
+        w7h: { pumpRunningState: S.dev.w7h.paused ? 0 : 1, cleanTank: 1, wasteTank: 0, trayFull: 1, wifi: { rssi: -75 } } }[dev];
+      return JSON.stringify(base, null, 2);
+    }
+    function advancedTab(dev) {
+      const d = DEVICES[dev];
+      const ps = S.patched[dev];
+      return `<div class="cols">
+        <div class="stack">
+          <section class="panel" aria-label="Timezone"><div class="panel-head"><h2>Timezone</h2>${syncTag(`${dev}:tz`)}</div>
+            <div class="panel-body" style="display:flex;flex-direction:column;gap:10px">
+              <div class="row"><select class="input auto mono" data-fid="tz-${dev}" id="tz-${dev}" aria-label="UTC offset">${TZ.map((v) => `<option value="${v}" ${S.tz[dev] === v ? 'selected' : ''}>${tzLabel(v)}${v === S.tz[dev] ? ' · current' : ''}</option>`).join('')}</select>
+                <button type="button" class="btn" data-act="tz-save" data-arg="${dev}">Set</button></div>
+              <p class="t3">Stamped onto video by the device. A fixed offset with no daylight saving: change it when the clocks change. The device reads back one decimal, so 5.75 shows as 5.8.</p>
+              ${dev === 'w7h' && S.tz.w7h === '0' ? `<div class="banner">${ic('alert')}<span>This device has been at UTC since it was provisioned. Its clips are stamped in UTC.</span></div>` : ''}
+            </div></section>
+          <section class="panel" aria-label="Firmware patchers"><div class="panel-head"><h2>Firmware patchers</h2><span class="t3">${ps.length}/${PATCHERS.length} applied</span></div>
+            <table class="t"><tbody>${PATCHERS.map(([k, label, hint]) => `<tr><td style="width:36%"><div>${label}</div><div class="t3">${hint}</div></td>
+              <td>${k === 'mqtt' && S.proto.transport === 'mqtt' ? '<span class="row"><span class="dot ok"></span>Active (MQTT connected)</span>' : ps.includes(k) ? '<span class="row"><span class="dot ok"></span>Applied</span>' : '<span class="row t3"><span class="dot"></span>Not applied</span>'}</td>
+              <td style="text-align:right">${k === 'mqtt' && S.proto.transport === 'mqtt' ? '' : `<button type="button" class="btn ${ps.includes(k) ? 'ghost' : ''}" data-act="patch" data-arg="${dev}:${k}" ${S.cams[dev].online ? '' : 'disabled'} aria-haspopup="dialog">${ps.includes(k) ? 'Remove…' : 'Apply…'}</button>`}</td></tr>`).join('')}</tbody></table></section>
+          <section class="panel" aria-label="Debug logs"><div class="panel-head"><h2>Debug log collection</h2><button type="button" class="switch" role="switch" aria-checked="${S.debugLogs[dev]}" data-act="debuglog-toggle" data-arg="${dev}" aria-label="Collect debug logs"></button></div>
+            <div class="panel-body t2">The device’s own devRun.log, uploaded here instead of to PetKit. The device decides when to send one. ${S.debugLogs[dev] ? `<button type="button" class="btn ghost" data-act="goto-devlog" data-arg="${dev}">Open in Setup → Logs</button>` : ''}</div></section>
+        </div>
+        <div class="stack">
+          <section class="panel" aria-label="Diagnostics"><div class="panel-head"><h2>Last state report</h2><span class="t3 mono">${S.cams[dev].online ? 'received <span data-live="stateage"></span>' : 'offline'}</span></div>
+            <div class="panel-body" style="display:flex;flex-direction:column;gap:10px"><pre class="code">${esc(stateDoc(dev))}</pre>
+              <dl class="kv"><dt>Device id</dt><dd>${{ t5: 100245981, d4sh: 100388120, w7h: 100512736 }[dev]}</dd><dt>Wire type</dt><dd>${{ t5: 'T5', d4sh: 'D4SH', w7h: 'W7H' }[dev]}</dd><dt>Transport</dt><dd>${S.proto.transport === 'mqtt' ? 'MQTT (broker subscribed it)' : 'HTTP heartbeat'}</dd><dt>Firmware</dt><dd>${d.fw}</dd></dl></div></section>
+          <section class="panel" aria-label="Send raw command"><div class="panel-head"><h2>Send raw command</h2></div>
+            <div class="panel-body row between wrap"><span class="t2">For codes the portal has no button for. Bypasses every check above.</span><button type="button" class="btn" data-act="raw-open" data-arg="${dev}" aria-haspopup="dialog">Compose…</button></div></section>
+          <section class="panel danger" aria-label="Remove device"><div class="panel-head"><h2>Remove device</h2></div>
+            <div class="panel-body row between wrap"><span class="t2">Forgets ${d.short} and its settings. Recorded events and media stay. It comes back as new if it calls in again.</span><button type="button" class="btn danger" data-act="remove-open" data-arg="${dev}" aria-haspopup="dialog">Remove…</button></div></section>
+        </div></div>`;
     }
 
     function deviceView(dev) {
       const d = DEVICES[dev], online = S.cams[dev].online;
       const histTitle = { t5: 'Visits and waste photos', d4sh: 'Feeding clips', w7h: 'Drinking clips' }[dev];
-      return `<div class="page">
-        <header class="page-head row between wrap">
-          <div><h1>${d.name}</h1><p class="t2 row" style="gap:6px"><span class="dot ${online ? 'ok' : 'err'}"></span>${online ? 'Online' : 'Offline'} · ${d.kind} · ${d.room} · <span class="mono">FW ${d.fw}</span></p></div>
-        </header>
-        <div class="cols">
+      const tab = S.devTab;
+      const body = tab === 'settings' ? settingsTab(dev) : tab === 'advanced' ? advancedTab(dev) : `<div class="cols">
           <div class="stack">
             ${camTile(dev, 'device')}
             <section class="panel" aria-label="${histTitle}"><div class="panel-head"><h2>${histTitle} · today</h2></div>${eventRows(visibleEvents(dev), 'Nothing recorded today.')}</section>
@@ -803,11 +1128,96 @@
             <section class="panel" aria-label="Telemetry"><div class="panel-head"><h2>Telemetry</h2><span class="t3 mono">${online ? 'state report <span data-live="stateage"></span>' : 'no report · offline'}</span></div>
               <dl class="tele">${teleRows(dev).map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl></section>
             ${controls(dev)}
-            ${schedulePanel(dev)}
+            ${schedSummary(dev)}
           </div>
-        </div>
+        </div>`;
+      return `<div class="page">
+        <header class="page-head row between wrap">
+          <div><h1>${d.name}</h1><p class="t2 row" style="gap:6px"><span class="dot ${online ? 'ok' : 'err'}"></span>${online ? 'Online' : 'Offline'} · ${d.kind} · ${d.room} · <span class="mono">FW ${d.fw}</span></p></div>
+          <div class="seg" role="group" aria-label="Device sections">${DEV_TABS.map(([k, l]) => `<button type="button" data-act="dev-tab" data-arg="${k}" aria-pressed="${tab === k}">${l}</button>`).join('')}</div>
+        </header>
+        ${body}
       </div>`;
     }
+
+    // ---- setup (everything the classic admin console did that is not per device)
+    function setupView() {
+      const t = S.setupTab, sv = S.server;
+      let body = '';
+      if (t === 'add') {
+        const noBt = !('bluetooth' in navigator);
+        body = `<div class="cols"><section class="panel" aria-label="Add a device"><div class="panel-head"><h2>Add a device over Bluetooth</h2></div>
+          <form class="panel-body" data-form="provision" style="display:flex;flex-direction:column;gap:12px">
+            ${noBt ? `<div class="banner">${ic('alert')}<span>This browser has no Web Bluetooth. Provisioning needs Chrome or Edge on a computer with Bluetooth. The form still works in this prototype.</span></div>` : ''}
+            <p class="t2">Hold the device’s Wi-Fi button until it advertises, then send it your Wi-Fi and this server’s address. The password goes from this page to the device over Bluetooth and is never sent to the server or to PetKit.</p>
+            <div class="row"><label class="field grow">Wi-Fi network<input class="input" name="ssid" required autocomplete="off" data-fid="prov-ssid"></label>
+              <label class="field grow">Wi-Fi password<input class="input" name="pass" type="password" required autocomplete="off" data-fid="prov-pass"></label></div>
+            <label class="field">Server address the device will call<input class="input mono" name="server" value="http://petkit.jackh.cloud/6/" data-fid="prov-server"><span class="t3">Burned in at provisioning. Use a name the device can resolve: most PetKit hardware cannot resolve .local names.</span></label>
+            <label class="field">Timezone<select class="input auto mono" name="tz" data-fid="prov-tz">${TZ.map((v) => `<option value="${v}" ${v === '-5' ? 'selected' : ''}>${tzLabel(v)}${v === '-5' ? ' · detected' : ''}</option>`).join('')}</select><span class="t3">Without it the device stamps UTC onto its video.</span></label>
+            <div class="row"><button type="submit" class="btn primary" ${S.prov.running ? 'disabled' : ''}>Provision via Bluetooth</button>${S.prov.running ? '<span class="t2 row"><span class="dot pulse" style="background:var(--text)"></span>Working…</span>' : ''}</div>
+            ${S.prov.steps.length ? `<pre class="code">${S.prov.steps.map(esc).join('\n')}</pre>` : ''}
+          </form></section>
+          <section class="panel" aria-label="Devices"><div class="panel-head"><h2>Devices</h2><span class="t3">${ORDER.length} known</span></div>
+            <table class="t"><thead><tr><th>Device</th><th>Transport</th><th>Last seen</th></tr></thead><tbody>${ORDER.map((id) => `<tr><td><button type="button" class="btn ghost" style="padding:0" data-act="nav-dev" data-arg="${id}">${DEVICES[id].name}</button></td>
+              <td class="mono t2">${S.proto.transport === 'mqtt' ? 'MQTT' : 'HTTP'}</td><td class="mono t2">${S.cams[id].online ? 'now' : '<span style="color:var(--err)">4h ago</span>'}</td></tr>`).join('')}</tbody></table></section></div>`;
+      } else if (t === 'server') {
+        const R = [['fullVideo', 'Playback'], ['cloudDouble', 'Timelapse'], ['dynamicVideo', 'Clips'], ['eventImage', 'Snapshots'], ['wasteCheck', 'Waste photos'], ['healthPic', 'Health'], ['blocked', 'Blocked attempts']];
+        body = `<div class="cols">
+          <section class="panel" aria-label="Connection"><div class="panel-head"><h2>Connection</h2><span class="chip">restart to change</span></div>
+            <dl class="panel-body kv"><dt>Public address</dt><dd>https://petkit.jackh.cloud</dd><dt>Device API</dt><dd>:8080 · HTTP</dd><dt>MQTT broker</dt><dd>:1883 · TLS :8883 · certificate present</dd>
+              <dt>Home Assistant MQTT</dt><dd>disabled (running without Home Assistant)</dd><dt>Data directory</dt><dd>/data · 41.2 GB used of 120 GB</dd><dt>Build</dt><dd>2.1.0</dd></dl></section>
+          <section class="panel" aria-label="Media retention"><div class="panel-head"><h2>Media retention</h2></div>
+            <form data-form="retention"><div class="rows">${R.map(([k, l]) => `<div class="set"><span>${l}</span><span class="row"><input type="number" class="input num mono" name="${k}" min="1" max="3650" value="${sv.retention[k]}" data-fid="ret-${k}" aria-label="${l} retention in days"><span class="t3">days</span></span></div>`).join('')}</div>
+            <div class="panel-body row between" style="border-top:1px solid var(--border)"><span class="t3">Older files are deleted by the nightly sweep.</span><button type="submit" class="btn primary">Save</button></div></form></section></div>`;
+      } else if (t === 'proxy') {
+        body = `<div class="cols"><div class="stack">
+          <section class="panel" aria-label="Proxy mode"><div class="panel-head"><h2>Proxy mode</h2><button type="button" class="switch" role="switch" aria-checked="${sv.proxy}" data-act="proxy-toggle" aria-label="Proxy mode" aria-haspopup="dialog"></button></div>
+            <div class="panel-body" style="display:flex;flex-direction:column;gap:10px">
+              <p class="t2">Forward every device request to the real PetKit cloud and answer with its reply. Addresses, credentials and firmware in those replies are always redacted. A device PetKit refuses still gets the local answer.</p>
+              <form data-form="proxy" class="row" style="align-items:flex-end"><label class="field grow">Upstream server<input class="input mono" name="upstream" value="${esc(sv.upstream)}" data-fid="px-up"></label><label class="field grow">DNS for upstream lookups<input class="input mono" name="dns" value="${esc(sv.dns)}" data-fid="px-dns"></label><button type="submit" class="btn">Save</button></form>
+            </div></section>
+          <section class="panel" aria-label="Blocked attempts"><div class="panel-head"><h2>Blocked attempts</h2><span class="t3">${S.blocked.length}</span></div>
+            <table class="t"><thead><tr><th>When</th><th>Device</th><th>What was refused</th></tr></thead><tbody>${S.blocked.map((b) => `<tr><td class="mono t2">${b.at}</td><td>${DEVICES[b.dev].short}</td><td><span class="mono">${b.rule}</span> <span class="t2">· ${esc(b.what)}</span></td></tr>`).join('')}</tbody></table></section></div>
+          <section class="panel" aria-label="Traffic capture"><div class="panel-head"><h2>Traffic capture</h2><button type="button" class="switch" role="switch" aria-checked="${sv.capture}" data-act="capture-toggle" aria-label="Traffic capture"></button></div>
+            <div class="panel-body t2" style="border-bottom:1px solid var(--border)">${sv.capture ? '<span class="row"><span class="dot warn pulse"></span>Recording every HTTP and MQTT exchange. Files hold device credentials: share them with care.</span>' : 'Records HTTP and MQTT to JSONL, for fixing a device whose state is read wrong.'}</div>
+            ${S.captures.length ? `<table class="t"><tbody>${S.captures.map((c) => `<tr><td class="mono">${c.name}</td><td class="mono t2">${c.size}</td><td style="text-align:right;white-space:nowrap"><button type="button" class="btn ghost icon" data-act="capture-dl" data-arg="${c.name}" aria-label="Download ${c.name}">${ic('download', 13)}</button><button type="button" class="btn ghost icon" data-act="capture-del" data-arg="${c.name}" aria-label="Delete ${c.name}">${ic('trash', 13)}</button></td></tr>`).join('')}</tbody></table>` : '<div class="panel-body t3">No capture files.</div>'}</section></div>`;
+      } else {
+        const o = S.trafficOpts;
+        body = `<section class="panel" aria-label="Live traffic"><div class="panel-head wrap"><h2>Live traffic</h2>
+            <div class="row wrap"><label class="row t2">Hide heartbeats<button type="button" class="switch" role="switch" aria-checked="${o.hideHb}" data-act="traffic-opt" data-arg="hideHb" aria-label="Hide heartbeats"></button></label>
+              <label class="row t2">Follow<button type="button" class="switch" role="switch" aria-checked="${o.follow}" data-act="traffic-opt" data-arg="follow" aria-label="Follow new traffic"></button></label>
+              <button type="button" class="btn ghost" data-act="traffic-clear">Clear</button><button type="button" class="btn ghost" data-act="toast-proto" data-arg="Downloads the visible traffic as JSONL.">${ic('download', 12)}Download</button></div></div>
+            <div class="logv" id="traffic">${trafficRows()}</div></section>
+          <section class="panel" aria-label="Device logs"><div class="panel-head wrap"><h2>Device logs</h2>
+            <div class="row"><select class="input auto" data-commit="devlog-dev" data-fid="devlog-dev" aria-label="Device">${ORDER.map((id) => `<option value="${id}" ${S.devlog.dev === id ? 'selected' : ''}>${DEVICES[id].short}${S.debugLogs[id] ? '' : ' (collection off)'}</option>`).join('')}</select>
+              <input class="input" style="width:180px" placeholder="grep…" value="${esc(S.devlog.grep)}" data-input="devlog-grep" data-fid="devlog-grep" aria-label="Filter log lines" autocomplete="off" spellcheck="false"></div></div>
+            <div class="logv" id="devlog" style="padding:8px 0">${devlogRows()}</div></section>`;
+      }
+      return `<div class="page">
+        <header class="page-head row between wrap"><div><h1>Setup</h1><p class="t2">Server-wide settings, adding devices, and the tools for when something is wrong.</p></div>
+          <div class="seg" role="group" aria-label="Setup sections">${SETUP_TABS.map(([k, l]) => `<button type="button" data-act="setup-tab" data-arg="${k}" aria-pressed="${t === k}">${l}</button>`).join('')}</div></header>
+        ${body}</div>`;
+    }
+    const TRAFFIC = [
+      ['t5', 'HTTP', 'POST /6/t5/dev_device_info'], ['d4sh', 'MQTT', 'thing/event/property/post'], ['w7h', 'HTTP', 'POST /6/w7h/dev_heartbeat'],
+      ['t5', 'HTTP', 'POST /6/t5/dev_heartbeat'], ['d4sh', 'HTTP', 'POST /6/d4sh/dev_oss_sts_info_new_v2'], ['t5', 'HTTP', 'POST /6/t5/dev_event_report · code 10'],
+    ];
+    function pushTraffic() {
+      const [dev, tr, what] = TRAFFIC[Math.floor(Math.random() * TRAFFIC.length)];
+      S.traffic.push({ t: hms(mockNow()), dev, tr, what });
+      if (S.traffic.length > 200) S.traffic.shift();
+    }
+    function trafficRows() {
+      const rows = S.traffic.filter((r) => !(S.trafficOpts.hideHb && r.what.includes('heartbeat')));
+      return rows.length ? rows.map((r) => `<div><span class="t3">${r.t}</span><span>${DEVICES[r.dev].short}</span><span class="t3">${r.tr}</span><span class="t2">${esc(r.what)}</span></div>`).join('') : '<div><span></span><span class="t3">Waiting for traffic…</span></div>';
+    }
+    const DEVLOG = ['[sys] boot ok, fw 867', '[net] wifi connected rssi=-61', '[mqtt] connect petkit.jackh.cloud:8883 ok', '[feed] schedule loaded, 3 items, next 07:00', '[cam] rtsp server listening :554', '[feed] door open', '[feed] dispense h1=1 h2=1 ok', '[ai] feature.bin loaded, 2 faces'];
+    const devlogRows = () => {
+      if (!S.debugLogs[S.devlog.dev]) return `<div><span></span><span class="t3" style="grid-column:2/-1">Collection is off for ${DEVICES[S.devlog.dev].short}. Turn it on under the device’s Advanced tab.</span></div>`;
+      const q = S.devlog.grep.toLowerCase();
+      const lines = DEVLOG.filter((l) => !q || l.toLowerCase().includes(q));
+      return lines.length ? lines.map((l, i) => `<div><span class="t3">07:00:${pad(i * 3)}</span><span class="t2" style="grid-column:2/-1">${esc(l)}</span></div>`).join('') : '<div><span></span><span class="t3">No lines match.</span></div>';
+    };
 
     // ---- pets
     function petSeries(p) {
@@ -854,11 +1264,23 @@
               <div class="t2">${sparkline(w)}</div>
               <div class="stat3">${[['Litter visits', s.litter], ['Meals', s.meals], ['Drinks', s.drinks]].map(([k, a]) => `<div><b class="mono" style="font-weight:500;font-size:14px">${sum(a.slice(-n))}</b><span>${k} · ${n}d</span></div>`).join('')}</div>
               <div class="row between wrap">
-                <div class="row" aria-label="${p.faces.length} reference photos">${p.faces.map((f, i) => `<span class="mug">${f ? `<img src="${f}" alt="Reference photo ${i + 1} of ${esc(p.name)}">` : i + 1}</span>`).join('')}</div>
-                <label class="btn">Upload JPEG<input type="file" accept="image/jpeg" class="sr" data-input="pet-face" data-arg="${p.id}" data-fid="face-${p.id}" aria-label="Upload a JPEG reference photo for ${esc(p.name)}"></label>
+                <div class="row" aria-label="${p.faces.length} reference photos">${p.faces.map((f, i) => `<span class="mug">${f ? `<img src="${f}" alt="Reference photo ${i + 1} of ${esc(p.name)}">` : i + 1}<button type="button" class="del" data-act="face-del" data-arg="${p.id}:${i}" aria-label="Delete reference photo ${i + 1} of ${esc(p.name)}">${ic('x', 10)}</button></span>`).join('')}</div>
+                <label class="btn">${ic('upload', 12)}Add photo<input type="file" accept="image/jpeg,image/png" class="sr" data-input="pet-face" data-arg="${p.id}" data-fid="face-${p.id}" aria-label="Add a reference photo for ${esc(p.name)}"></label>
               </div>
             </div></section>`;
         }).join('')}</div>` : `<div class="panel panel-body t2">No pets yet. Add one, or import them from your PetKit account.</div>`}
+        ${S.unbound.length ? `<section class="panel" aria-label="Unrecognized identities"><div class="panel-head"><h2>Unrecognized identities</h2><span class="t3">${S.unbound.length}</span></div>
+          <div class="panel-body t2" style="border-bottom:1px solid var(--border)">A device recognized a face it learned from PetKit’s cloud, so it reported PetKit’s id instead of one of ours. Bind it to a pet and every past visit with that id gets the name.</div>
+          <div class="rows">${S.unbound.map((u) => `<div class="set"><div><span class="mono">${u.ref}</span> <span class="t2">· seen ${u.seen} times · last ${u.last} on ${DEVICES[u.dev].short}</span></div>
+            <form class="row" data-form="bind" data-arg="${u.ref}"><select class="input auto" name="pet" data-fid="bind-${u.ref}" aria-label="Pet for id ${u.ref}">${S.pets.map((p) => `<option value="${p.id}">${esc(p.name)}</option>`).join('')}</select><button type="submit" class="btn">Bind</button></form></div>`).join('')}</div></section>` : ''}
+        <section class="panel" aria-label="On-device recognition"><div class="panel-head"><h2>On-device recognition</h2></div>
+          <div class="panel-body t2" style="border-bottom:1px solid var(--border)">Recognition runs on the device from the reference photos above. “Faces loaded” is the device’s own readback of what it downloaded, so it is the first thing to check when a pet is not recognized.</div>
+          <table class="t"><thead><tr><th>Device</th><th>Recognition</th><th>Faces loaded on device</th><th>Detection floor · smallest body box</th></tr></thead><tbody>
+            ${Object.keys(S.ai).map((dev) => { const a = S.ai[dev]; return `<tr><td>${DEVICES[dev].short}</td>
+              <td><span class="row"><button type="button" class="switch" role="switch" aria-checked="${a.on}" data-act="ai-toggle" data-arg="${dev}" aria-label="${DEVICES[dev].short} recognition"></button>${S.sync[`${dev}:ai`] ? '<span class="dot warn pulse" title="Syncs on next heartbeat"></span>' : ''}</span></td>
+              <td>${a.on ? S.pets.map((p) => `<span class="chip" style="margin-right:4px">${a.loaded.includes(p.id) ? '' : '<span class="dot warn"></span>'}${esc(p.name)}${a.loaded.includes(p.id) ? '' : ' · not yet'}</span>`).join('') : '<span class="t3">Off</span>'}</td>
+              <td class="mono t3">${a.score} · ${a.area} px²</td></tr>`; }).join('')}
+          </tbody></table></section>
       </div>`;
     }
 
@@ -904,6 +1326,9 @@
         inner = `<h3>Switch flow to ${flowLabel(p.mode)}?</h3><p class="t2">Currently ${flowLabel(S.dev.w7h.flow)}. One write to the fountain. ${hb}</p>${foot('Switch mode', 'flow-confirm', p.mode)}`;
       } else if (p.type === 'import') {
         inner = `<h3>Import pets from PetKit?</h3><p class="t2">Asks your PetKit account once for its pets and their reference photos. The portal never contacts PetKit unless you press this.</p>${foot('Import now', 'pet-import-confirm')}`;
+      } else if (p.type === 'ask') {
+        // Generic confirm for any other physical actuation (sounds, accessory spray).
+        inner = `<h3>${esc(p.title)}</h3><p class="t2">${esc(p.body)} ${hb}</p>${foot(esc(p.go), 'ask-go')}`;
       }
       return `<div id="popover" class="popover glass" role="dialog" aria-label="Confirm">${inner}</div>`;
     }
@@ -913,6 +1338,8 @@
       return [
         { g: 'Go to', label: 'Cameras', kbd: 'C', run: () => nav('cameras') },
         { g: 'Go to', label: 'Pets', kbd: 'P', run: () => nav('pets') },
+        { g: 'Go to', label: 'Schedules', kbd: 'S', run: () => nav('schedules') },
+        { g: 'Go to', label: 'Setup', kbd: ',', run: () => nav('setup') },
         ...ORDER.map((id) => ({ g: 'Go to', label: `${DEVICES[id].name}`, kbd: DEVICES[id].key, run: () => nav('device', id) })),
         ...ORDER.map((id) => {
           const on = ['live', 'connecting'].includes(camState(id));
@@ -923,7 +1350,14 @@
         { g: 'Device actions (each asks to confirm)', label: 'Dispense food…', run: () => { nav('device', 'd4sh'); ACT['feed-open'](); } },
         { g: 'Device actions (each asks to confirm)', label: 'Flush fountain…', run: go('w7h', 'flush') },
         { g: 'Device actions (each asks to confirm)', label: 'Refill fountain…', run: go('w7h', 'refill') },
-        { g: 'Session', label: 'Open Admin Console', run: () => ACT.admin() },
+        { g: 'Schedules', label: 'Edit feeding schedule…', run: () => { nav('schedules'); ACT['sched-open']('d4sh:feed_schedule'); } },
+        { g: 'Schedules', label: 'Add one-off feed…', run: () => { nav('schedules'); ACT['oneoff-open'](); } },
+        { g: 'Schedules', label: 'Edit litter cleaning schedule…', run: () => { nav('schedules'); ACT['sched-open']('t5:schedule'); } },
+        { g: 'Setup', label: 'Add a device over Bluetooth', run: () => nav('setup', null, 'add') },
+        { g: 'Setup', label: 'Live traffic and device logs', run: () => nav('setup', null, 'logs') },
+        { g: 'Setup', label: 'Proxy mode and capture', run: () => nav('setup', null, 'proxy') },
+        ...ORDER.map((id) => ({ g: 'Setup', label: `${DEVICES[id].short} settings`, run: () => nav('device', id, 'settings') })),
+        { g: 'Session', label: 'Open classic admin', run: () => ACT.admin() },
         { g: 'Session', label: 'Sign out', run: () => ACT.signout() },
       ];
     }
@@ -933,6 +1367,69 @@
       if (!list.length) return `<div class="cmdk-group">No matching command.</div>`;
       let g = null;
       return list.map((c, i) => `${c.g !== g ? `<div class="cmdk-group">${(g = c.g)}</div>` : ''}<button type="button" tabindex="-1" id="cmdk-${i}" class="cmdk-item" role="option" aria-selected="${i === S.dialog.idx}" data-act="cmdk-run" data-arg="${i}"><span>${esc(c.label)}</span>${c.kbd ? `<span class="kbd">${c.kbd}</span>` : ''}</button>`).join('');
+    }
+
+    // ---- schedule editor: one dialog, four shapes. Works on a COPY (d.draft) so
+    // Cancel throws nothing away by accident and Save writes the whole value once.
+    const dayPick = (days, path, label) => `<div class="daypick" role="group" aria-label="${label || 'Days'}">${DAYS.map((n, i) => `<button type="button" aria-pressed="${days.includes(i)}" data-act="ed-day" data-arg="${path}:${i}">${n}</button>`).join('')}</div>`;
+    function rangeRow(p, path) {
+      const all = isAllDay(p);
+      return `<div class="ed-row">
+        <button type="button" class="switch" role="switch" aria-checked="${all}" data-act="ed-allday" data-arg="${path}" aria-label="All day"></button><span class="t2" style="width:48px">All day</span>
+        ${all ? '<span class="t3 grow mono">00:00 → 24:00</span>' : `<input type="time" class="input time mono" value="${m2c(p[0])}" data-input="ed-range" data-arg="${path}:0" data-fid="ed-r-${path}-0" aria-label="From">
+          <span class="t3">→</span>
+          <input type="time" class="input time mono" value="${m2c(p[1])}" data-input="ed-range" data-arg="${path}:1" data-fid="ed-r-${path}-1" aria-label="Until">
+          <span class="t3 grow" id="cross-${path.replace('.', '-')}">${p[1] < p[0] ? 'ends the next day' : ''}</span>`}
+        <button type="button" class="btn ghost icon" data-act="ed-del" data-arg="${path}" aria-label="Remove this period">${ic('x', 12)}</button></div>`;
+    }
+    const portionInput = (v, path, k, label) => `<label class="row t2">${label}<input type="number" class="input num mono" min="0" max="10" value="${v}" data-input="ed-num" data-arg="${path}:${k}" data-fid="ed-n-${path}-${k}" aria-label="${label} portions"></label>`;
+    function edBody(d) {
+      const t = schedTarget(d.dev, d.target), v = d.draft;
+      const addBtn = (label, path = '') => `<div><button type="button" class="btn" data-act="ed-add" data-arg="${path}">${ic('plus', 12)}${label}</button></div>`;
+      if (t.kind === 'ranges') {
+        return `${v.length ? v.map((p, i) => rangeRow(p, String(i))).join('') : '<p class="t3">Not set: nothing here restricts the device. Add a period to change that.</p>'}${addBtn('Add period')}`;
+      }
+      if (t.kind === 'weekly') {
+        return `${v.map((e, i) => `<div class="ed-group">
+            <div class="ed-row"><button type="button" class="switch" role="switch" aria-checked="${!!e.enable}" data-act="ed-enable" data-arg="${i}" aria-label="Entry ${i + 1} enabled"></button><span class="t2">${e.enable ? 'On' : 'Off'}</span><span class="grow"></span>${dayPick(rptToDays(e.rpt), String(i))}
+              <button type="button" class="btn ghost icon" data-act="ed-del" data-arg="${i}" aria-label="Remove entry ${i + 1}">${ic('trash', 13)}</button></div>
+            ${e.time.map((p, j) => rangeRow(p, `${i}.${j}`)).join('') || '<p class="t3">No periods: this entry does nothing.</p>'}
+            <div><button type="button" class="btn ghost" data-act="ed-add" data-arg="${i}">${ic('plus', 12)}Add period</button></div></div>`).join('') || '<p class="t3">Not set: the camera is not restricted.</p>'}${addBtn('Add days')}`;
+      }
+      if (t.kind === 'points') {
+        return `${v.length ? v.map((p, i) => `<div class="ed-row">
+            <input type="time" class="input time mono" value="${m2c(p.time)}" data-input="ed-point" data-arg="${i}" data-fid="ed-p-${i}" aria-label="Time">
+            <select class="input auto" data-input="ed-ptype" data-arg="${i}" data-fid="ed-pt-${i}" aria-label="Job">${POINT_TYPES.map(([k, l]) => `<option value="${k}" ${Number(p.type) === k ? 'selected' : ''}>${l}</option>`).join('')}</select>
+            ${dayPick(rptToDays(p.repeats), String(i))}
+            <button type="button" class="btn ghost icon" data-act="ed-del" data-arg="${i}" aria-label="Remove this job">${ic('x', 12)}</button></div>`).join('') : '<p class="t3">Nothing scheduled. The box still cleans after visits if Auto Clean is on.</p>'}${addBtn('Add job')}`;
+      }
+      if (t.kind === 'feed') {
+        const seen = {};
+        v.schedule.forEach((g) => rptToDays(g.re).forEach((x) => { seen[x] = (seen[x] || 0) + 1; }));
+        const dup = Object.keys(seen).filter((x) => seen[x] > 1).map((x) => DAYS[x]);
+        return `${dup.length ? `<div class="banner">${ic('alert')}<span>${dup.join(', ')} ${dup.length === 1 ? 'is' : 'are'} in more than one set. The feeder would run both sets’ meals on that day.</span></div>` : ''}
+          ${v.schedule.map((g, gi) => `<div class="ed-group">
+            <div class="ed-row">${dayPick(rptToDays(g.re), String(gi), 'Days for this set')}<span class="grow"></span>
+              <button type="button" class="btn ghost icon" data-act="ed-del" data-arg="${gi}" aria-label="Remove this set of days">${ic('trash', 13)}</button></div>
+            ${g.it.length ? g.it.map((m, mi) => `<div class="ed-row">
+                <input type="time" class="input time mono" value="${m2c(Math.floor(m.t / 60))}" data-input="ed-meal" data-arg="${gi}.${mi}" data-fid="ed-m-${gi}-${mi}" aria-label="Meal time">
+                ${portionInput(m.a1, `${gi}.${mi}`, 'a1', 'Hopper 1')}${portionInput(m.a2, `${gi}.${mi}`, 'a2', 'Hopper 2')}<span class="grow"></span>
+                <button type="button" class="btn ghost icon" data-act="ed-del" data-arg="${gi}.${mi}" aria-label="Remove this meal">${ic('x', 12)}</button></div>`).join('') : '<p class="t3">No meals on these days.</p>'}
+            <div><button type="button" class="btn ghost" data-act="ed-add" data-arg="${gi}">${ic('plus', 12)}Add meal</button></div></div>`).join('') || '<p class="t3">No meals set. The feeder dispenses only when you press Dispense.</p>'}
+          ${addBtn('Add a set of days')}`;
+      }
+      return `<div class="ed-row"><span class="t2">Every day at</span><input type="time" class="input time mono" value="${m2c(Math.floor(v.t / 60))}" data-input="ed-daily" data-fid="ed-daily" aria-label="Time">
+        <span class="t3">${S.settings[d.dev][t.setting] ? '' : `Off until ${SETTINGS[d.dev].find((s) => s.k === t.setting).label} is turned on in Settings.`}</span></div>`;
+    }
+    // Path helpers: "i" or "i.j" into the draft.
+    const pth = (s) => String(s).split('.').filter((x) => x !== '').map(Number);
+    function edValidate(d) {
+      const t = schedTarget(d.dev, d.target), v = d.draft;
+      if (t.kind === 'weekly' && v.some((e) => !e.rpt)) return 'Every entry needs at least one day.';
+      if (t.kind === 'points' && v.some((p) => !p.repeats)) return 'Every job needs at least one day.';
+      if (t.kind === 'feed' && v.schedule.some((g) => !g.re)) return 'Every set of meals needs at least one day.';
+      if (t.kind === 'feed' && v.schedule.some((g) => g.it.some((m) => m.a1 + m.a2 < 1))) return 'A meal needs at least one portion.';
+      return '';
     }
 
     function dialogHTML() {
@@ -962,20 +1459,63 @@
         label = d.title;
         inner = `<div class="dialog-body"><h3>${esc(d.title)}</h3><p class="t2">${esc(d.body)}</p></div>
           <div class="dialog-foot"><button type="button" class="btn ghost" data-act="dialog-close" data-autofocus>Cancel</button><button type="button" class="btn primary" data-act="del-confirm">Delete</button></div>`;
-      } else if (d.type === 'sched') {
-        const s = S.schedules[d.dev].find((x) => x.id === d.id) || { name: '', type: SCHED_TYPES[d.dev][0][0], time: '08:00', end: '06:30', days: ALL, h1: 1, h2: 0 };
-        label = d.id === 'new' ? 'Add schedule' : 'Edit schedule';
-        inner = `<form data-form="sched-save"><div class="dialog-body"><h3>${label} · ${DEVICES[d.dev].short}</h3>
-          <label class="field">Name<input class="input" name="name" required maxlength="40" value="${esc(s.name)}" data-fid="sched-name" data-autofocus></label>
-          <div class="row" style="align-items:flex-end">
-            ${SCHED_TYPES[d.dev].length > 1 ? `<label class="field grow">What<select class="input" name="type" data-fid="sched-type">${SCHED_TYPES[d.dev].map(([v, l]) => `<option value="${v}" ${v === s.type ? 'selected' : ''}>${l}</option>`).join('')}</select></label>` : `<input type="hidden" name="type" value="meal">`}
-            <label class="field">${d.dev === 't5' ? 'Time / from' : 'Time'}<input class="input mono" type="time" name="time" required value="${s.time}" data-fid="sched-time"></label>
-            ${d.dev === 't5' ? `<label class="field">Until (Do Not Disturb)<input class="input mono" type="time" name="end" value="${s.end || '06:30'}" data-fid="sched-end"></label>` : ''}
-          </div>
-          ${d.dev === 'd4sh' ? `<div class="row"><label class="field grow">Hopper 1 portions<input class="input mono" type="number" name="h1" min="0" max="3" value="${s.h1}" data-fid="sched-h1"></label><label class="field grow">Hopper 2 portions<input class="input mono" type="number" name="h2" min="0" max="3" value="${s.h2}" data-fid="sched-h2"></label></div>` : ''}
-          <fieldset class="field" style="border:0;padding:0;margin:0"><legend style="padding:0;margin-bottom:4px">Days</legend><div class="daypick">${DAYS.map((n, i) => `<label><input type="checkbox" name="days" value="${i}" ${s.days.includes(i) ? 'checked' : ''} data-fid="sched-day-${i}"><span>${n}</span></label>`).join('')}</div></fieldset>
-          <p class="t3">Saved here first, then synced to the device on its next heartbeat.</p></div>
-          <div class="dialog-foot"><button type="button" class="btn ghost" data-act="dialog-close">Cancel</button><button type="submit" class="btn primary">Save</button></div></form>`;
+      } else if (d.type === 'sched-ed') {
+        const t = schedTarget(d.dev, d.target);
+        label = `Edit ${t.name}`;
+        wide = 'xwide';
+        const err = edValidate(d);
+        inner = `<div class="panel-head" style="border-color:var(--glass-border)"><h3>${esc(t.name)} · ${DEVICES[d.dev].short}</h3><button type="button" class="btn ghost icon" data-act="dialog-close" aria-label="Close">${ic('x')}</button></div>
+          <div class="dialog-body scroll">${t.hint ? `<p class="t2">${esc(t.hint)}</p>` : ''}${edBody(d)}</div>
+          <div class="dialog-foot" style="justify-content:space-between"><span class="t3" id="ed-msg">${err ? `<span style="color:var(--warn)">${esc(err)}</span>` : S.proto.transport === 'mqtt' ? 'Sent at once over MQTT.' : 'Stored here, then served on the next heartbeat.'}</span>
+            <span class="row"><button type="button" class="btn ghost" data-act="dialog-close">Cancel</button><button type="button" class="btn primary" data-act="ed-save" ${err ? 'disabled' : ''}>Save</button></span></div>`;
+      } else if (d.type === 'oneoff') {
+        label = 'Add one-off feed';
+        const total = d.h1 + d.h2;
+        inner = `<form data-form="oneoff"><div class="dialog-body"><h3>One-off feed · YumShare</h3>
+          <div class="row"><label class="field grow">Date<input class="input mono" type="date" name="date" required min="${isoDay()}" value="${d.date}" data-fid="oo-date" data-autofocus></label>
+            <label class="field grow">Time<input class="input mono" type="time" name="time" required value="${d.at}" data-fid="oo-time"></label></div>
+          ${['h1', 'h2'].map((k) => `<div class="row between"><span>Hopper ${k[1]}</span><span class="stepper">
+            <button type="button" class="btn icon" data-act="oo-step" data-arg="${k}:-1" ${d[k] <= 0 ? 'disabled' : ''} aria-label="Fewer hopper ${k[1]} portions">${ic('minus', 12)}</button>
+            <span class="mono" aria-live="polite">${d[k]}</span>
+            <button type="button" class="btn icon" data-act="oo-step" data-arg="${k}:1" ${d[k] >= 3 || total >= S.feedPerCall ? 'disabled' : ''} aria-label="More hopper ${k[1]} portions">${ic('plus', 12)}</button></span></div>`).join('')}
+          <p class="t3">Runs once, then disappears. Counts against the 6h cap when it runs; if the cap is full then, it is skipped and logged.</p></div>
+          <div class="dialog-foot"><button type="button" class="btn ghost" data-act="dialog-close">Cancel</button><button type="submit" class="btn primary" ${total < 1 ? 'disabled' : ''}>Schedule ${total} portion${total === 1 ? '' : 's'}</button></div></form>`;
+      } else if (d.type === 'confirm') {
+        label = d.title;
+        inner = `<div class="dialog-body"><h3>${esc(d.title)}</h3><p class="t2">${esc(d.body)}</p>${d.warn ? `<div class="banner">${ic('alert')}<span>${esc(d.warn)}</span></div>` : ''}</div>
+          <div class="dialog-foot"><button type="button" class="btn ghost" data-act="dialog-close" data-autofocus>Cancel</button><button type="button" class="btn ${d.danger ? 'danger' : 'primary'}" data-act="confirm-go">${esc(d.go)}</button></div>`;
+      } else if (d.type === 'typed') {
+        // For what cannot be taken back: type the device's name to arm the button.
+        label = d.title;
+        inner = `<form data-form="typed"><div class="dialog-body"><h3>${esc(d.title)}</h3><p class="t2">${esc(d.body)}</p>
+          ${d.pubkey ? '<label class="field">Your SSH public key<input class="input mono" name="pubkey" required placeholder="ssh-ed25519 AAAA…" autocomplete="off" spellcheck="false" data-fid="typed-key"></label>' : ''}
+          <label class="field">Type <b class="mono" style="color:var(--text)">${esc(d.word)}</b> to confirm<input class="input mono" name="word" autocomplete="off" spellcheck="false" data-input="typed" data-fid="typed" data-autofocus></label></div>
+          <div class="dialog-foot"><button type="button" class="btn ghost" data-act="dialog-close">Cancel</button><button type="submit" class="btn danger" id="typed-go" disabled>${esc(d.go)}</button></div></form>`;
+      } else if (d.type === 'raw') {
+        label = 'Send raw command';
+        wide = 'wide';
+        inner = `<form data-form="raw"><div class="dialog-body"><h3>Send raw command · ${DEVICES[d.dev].short}</h3>
+          <div class="banner">${ic('alert')}<span>Nothing here is checked: not the cat-inside lock, not the feed cap. A wrong payload is ignored by the device without any error.</span></div>
+          <label class="field">Method<select class="input auto mono" name="method" data-fid="raw-method"><option>property.set</option><option>service.call</option></select></label>
+          <label class="field">params (JSON)<textarea class="input" name="params" rows="6" data-fid="raw-params" data-autofocus>{\n  "timezone": "-5.0"\n}</textarea></label>
+          <p class="t3">The envelope (method, id) is added for you. Sent over MQTT if connected, otherwise on the next heartbeat.</p></div>
+          <div class="dialog-foot"><button type="button" class="btn ghost" data-act="dialog-close">Cancel</button><button type="submit" class="btn danger">Send to ${DEVICES[d.dev].short}</button></div></form>`;
+      } else if (d.type === 'ble-pair') {
+        label = 'Pair an accessory';
+        inner = `<form data-form="ble-pair"><div class="dialog-body"><h3>Pair a Bluetooth accessory · PuroBot</h3>
+          <p class="t2">The box talks to the accessory for us. Its pairing secret lives in your PetKit account, so the easy way is to import it once.</p>
+          <div class="row between"><span class="t2">Already paired in the PetKit app?</span><button type="button" class="btn" data-act="ble-import">Import from PetKit</button></div>
+          <label class="field">Bluetooth address<input class="input mono" name="mac" placeholder="A4:C1:38:00:00:00" required pattern="([0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}" data-fid="ble-mac" data-autofocus></label>
+          <label class="field">Pairing secret<input class="input mono" name="secret" required data-fid="ble-secret"></label></div>
+          <div class="dialog-foot"><button type="button" class="btn ghost" data-act="dialog-close">Cancel</button><button type="submit" class="btn primary">Pair</button></div></form>`;
+      } else if (d.type === 'crop') {
+        const p = S.pets.find((x) => x.id === d.pet);
+        label = 'Crop reference photo';
+        inner = `<div class="dialog-body"><h3>New reference photo · ${esc(p.name)}</h3>
+          <div class="crop"><img src="${d.src}" alt="" style="transform:scale(${d.zoom})"></div>
+          <label class="field">Zoom<input type="range" min="1" max="3" step="0.05" value="${d.zoom}" data-input="crop-zoom" data-fid="crop-zoom" style="accent-color:var(--text)"></label>
+          <p class="t3">Square, centered on the face. The device extracts its features from exactly this crop.</p></div>
+          <div class="dialog-foot"><button type="button" class="btn ghost" data-act="dialog-close">Cancel</button><button type="button" class="btn primary" data-act="crop-save" data-autofocus>Add photo</button></div>`;
       }
       return `<div class="scrim" data-act="scrim"><div id="dialog" class="dialog glass ${wide}" role="dialog" aria-modal="true" aria-label="${esc(label)}">${inner}</div></div>`;
     }
@@ -1017,9 +1557,9 @@
       const ae = document.activeElement, fid = fidOf(ae);
       const caret = ae && ae.tagName === 'INPUT' && ae.type === 'text' ? [ae.selectionStart, ae.selectionEnd] : null;
       const main = $('#main'), top = main ? main.scrollTop : 0;
-      $('#root').innerHTML = S.gate ? gateHTML() : `<div class="app">${sidebar()}<main class="main" id="main">${S.route.view === 'device' ? deviceView(S.route.dev) : S.route.view === 'pets' ? petsView() : camerasView()}</main></div>`;
+      $('#root').innerHTML = S.gate ? gateHTML() : `<div class="app">${sidebar()}<main class="main" id="main">${({ device: () => deviceView(S.route.dev), pets: petsView, schedules: schedulesView, setup: setupView }[S.route.view] || camerasView)()}</main></div>`;
       if ($('#main')) $('#main').scrollTop = top;
-      document.title = `${S.route.view === 'device' ? DEVICES[S.route.dev].short : S.route.view === 'pets' ? 'Pets' : 'Cameras'} · PetKit`;
+      document.title = `${S.route.view === 'device' ? DEVICES[S.route.dev].short : { pets: 'Pets', schedules: 'Schedules', setup: 'Setup' }[S.route.view] || 'Cameras'} · PetKit`;
       fitCams();
       renderFloat(fid, caret);
     }
@@ -1112,6 +1652,16 @@
       tick();
     }, 1000);
 
+    // Live traffic only streams while its view is open, and patches its own box.
+    setInterval(() => {
+      if (S.route.view !== 'setup' || S.setupTab !== 'logs') return;
+      pushTraffic();
+      const el = $('#traffic');
+      if (!el) return;
+      el.innerHTML = trafficRows();
+      if (S.trafficOpts.follow) el.scrollTop = el.scrollHeight;
+    }, 1500);
+
     // ---------------------------------------------------------------- actions
     function openPopover(p, el) { S.popover = { ...p, anchor: fidOf(el) }; S.returnFocus = fidOf(el); renderFloat(); }
     function closePopover() { S.popover = null; renderFloat(null); }
@@ -1128,7 +1678,8 @@
     const ACT = {
       nav: (v) => nav(v),
       'nav-dev': (id) => nav('device', id),
-      admin: () => toast('info', 'Prototype: this opens the stock petkit-local admin console at /admin.'),
+      admin: () => toast('info', 'Prototype: this opens the classic admin console at /admin. Everything it does is now also in this portal.'),
+      'toast-proto': (msg) => toast('info', 'Prototype: ' + msg),
       signout: () => toast('info', 'Prototype: this clears the petkit_session cookie and returns to sign-in.'),
       cmdk: (_, el) => (S.dialog && S.dialog.type === 'cmdk' ? closeDialog() : openDialog({ type: 'cmdk', q: '', idx: 0 }, el)),
       'cmdk-run': (i) => { const c = cmdkMatches()[Number(i)]; if (c) { S.dialog = null; S.returnFocus = null; c.run(); renderFloat(null); } },
@@ -1189,9 +1740,10 @@
         const f = S.feed, total = f.h1 + f.h2;
         if (total < 1 || total > S.feedPerCall) return;
         if (f.when === 'later') {
-          S.deferred.push({ id: 'd' + ++uid, at: f.at, h1: f.h1, h2: f.h2 });
+          const now = new Date(mockNow()), date = isoDay(minsOf(f.at) <= now.getHours() * 60 + now.getMinutes() ? 1 : 0);
+          S.deferred.push({ id: 'd' + ++uid, date, at: f.at, h1: f.h1, h2: f.h2 });
           S.popover = null;
-          toast('info', `One-off feed scheduled for ${f.at}.`);
+          toast('info', `One-off feed scheduled: ${fmtDate(date)} ${f.at}.`);
           return render();
         }
         if (S.pending.d4sh) return toast('err', 'YumShare already has a feed queued.');
@@ -1201,16 +1753,124 @@
       },
       'deferred-del': (id) => { S.deferred = S.deferred.filter((f) => f.id !== id); render(); },
 
-      'sched-toggle': (arg) => { const [dev, id] = arg.split(':'); const s = S.schedules[dev].find((x) => x.id === id); s.on = !s.on; markSync(s); render(); },
-      'sched-edit': (arg, el) => { const [dev, id] = arg.split(':'); openDialog({ type: 'sched', dev, id }, el); },
-      'sched-del': (arg, el) => { const [dev, id] = arg.split(':'); const s = S.schedules[dev].find((x) => x.id === id); openDialog({ type: 'confirm-del', title: `Delete “${s.name}”?`, body: `Removes it from ${DEVICES[dev].short} on its next heartbeat.`, what: 'sched', dev, id }, el); },
+      // ---- schedules
+      'sched-day': (i) => { S.schedDay = Number(i); render(); },
+      'goto-sched': (dev) => { nav('schedules'); const el = $('#sched-' + dev); if (el) el.scrollIntoView({ block: 'start' }); },
+      'sched-open': (arg, el) => {
+        const [dev, target] = arg.split(':');
+        openDialog({ type: 'sched-ed', dev, target, draft: JSON.parse(JSON.stringify(schedTarget(dev, target).value)) }, el || byFid(`sched-open|${arg}`));
+      },
+      'ed-add': (path) => {
+        const d = S.dialog, t = schedTarget(d.dev, d.target), v = d.draft, [i] = pth(path);
+        if (t.kind === 'ranges') v.push([480, 1200]);
+        else if (t.kind === 'weekly') { if (path === '') v.push({ enable: 1, rpt: '', time: [[480, 1200]] }); else v[i].time.push([480, 1200]); }
+        else if (t.kind === 'points') v.push({ id: Math.max(0, ...v.map((p) => p.id)) + 1, time: 600, repeats: '1,2,3,4,5,6,7', type: 0 });
+        else if (t.kind === 'feed') {
+          if (path === '') {
+            const used = new Set(v.schedule.flatMap((g) => rptToDays(g.re)));
+            v.schedule.push({ re: daysToRpt([0, 1, 2, 3, 4, 5, 6].filter((x) => !used.has(x))), it: [{ id: 'n_28800', t: 28800, a1: 1, a2: 0 }] });
+          } else v.schedule[i].it.push({ id: 'n_43200', t: 43200, a1: 1, a2: 0 });
+        }
+        renderFloat();
+      },
+      'ed-del': (path) => {
+        const d = S.dialog, t = schedTarget(d.dev, d.target), v = d.draft, [i, j] = pth(path);
+        if (t.kind === 'weekly') (j === undefined ? v : v[i].time).splice(j === undefined ? i : j, 1);
+        else if (t.kind === 'feed') (j === undefined ? v.schedule : v.schedule[i].it).splice(j === undefined ? i : j, 1);
+        else v.splice(i, 1);
+        S.returnFocus = null;
+        renderFloat(null);
+      },
+      'ed-day': (arg) => {
+        const d = S.dialog, t = schedTarget(d.dev, d.target), [path, day] = arg.split(':'), [i] = pth(path);
+        const [obj, key] = t.kind === 'weekly' ? [d.draft[i], 'rpt'] : t.kind === 'points' ? [d.draft[i], 'repeats'] : [d.draft.schedule[i], 're'];
+        const days = rptToDays(obj[key]), n = Number(day);
+        obj[key] = daysToRpt(days.includes(n) ? days.filter((x) => x !== n) : [...days, n]);
+        renderFloat();
+      },
+      'ed-allday': (path) => {
+        const p = edPair(path);
+        if (isAllDay(p)) { p[0] = 480; p[1] = 1200; } else { p[0] = 0; p[1] = 1440; }
+        renderFloat();
+      },
+      'ed-enable': (i) => { const e = S.dialog.draft[Number(i)]; e.enable = e.enable ? 0 : 1; renderFloat(); },
+      'ed-save': () => {
+        const d = S.dialog, t = schedTarget(d.dev, d.target);
+        if (edValidate(d)) return renderFloat();
+        // A meal id is the cloud's `n_<seconds>` scheme, regenerated from its time.
+        if (t.kind === 'feed') d.draft.schedule.forEach((g) => g.it.forEach((m) => { m.id = `n_${m.t}`; }));
+        t.value = d.draft;
+        syncLater(`${d.dev}:${t.target}`);
+        S.dialog = null;
+        toast('ok', savedMsg(d.dev));
+        render();
+      },
+      'oneoff-open': (_, el) => openDialog({ type: 'oneoff', date: isoDay(1), at: '07:30', h1: 1, h2: 0 }, el || byFid('oneoff-open|')),
+      'oo-step': (arg) => { const [k, n] = arg.split(':'), d = S.dialog, v = d[k] + Number(n); if (v >= 0 && v <= 3 && (Number(n) < 0 || d.h1 + d.h2 < S.feedPerCall)) d[k] = v; renderFloat(); },
+
+      // ---- device tabs, settings, media, sounds, accessories
+      'dev-tab': (k) => { S.devTab = k; history.pushState(null, '', hashFor(S.route)); render(); $('#main').scrollTop = 0; },
+      'set-toggle': (arg) => { const [dev, k] = arg.split(':'); S.settings[dev][k] = !S.settings[dev][k]; syncLater(`${dev}:${k}`); render(); },
+      'cap-toggle': (arg) => { const [dev, k] = arg.split(':'); S.caps[dev][k] = !S.caps[dev][k]; syncLater(`${dev}:cap-${k}`); render(); },
+      'sound-play': (id, el) => {
+        const s = S.sounds.find((x) => x.id === id);
+        if (S.pending.d4sh) return toast('err', `YumShare already has “${S.pending.d4sh.label}” queued.`);
+        openPopover({ type: 'ask', title: `Play “${s.name}” on YumShare?`, body: 'Plays through the feeder’s speaker, wherever the cats are.', go: 'Play', run: () => enqueue('d4sh', `Play “${s.name}”`, () => addLog('d4sh', `Played “${s.name}”`, 'From the portal')) }, el);
+      },
+      'ask-go': () => S.popover.run(),
+      'sound-select': (id) => { S.sounds.forEach((s) => { s.selected = s.id === id; }); syncLater('d4sh:sound'); toast('ok', savedMsg('d4sh')); render(); },
+      'sound-del': (id, el) => { const s = S.sounds.find((x) => x.id === id); openDialog({ type: 'confirm', title: `Delete “${s.name}”?`, body: s.selected ? 'It is the meal sound. Meals go back to the feeder’s built-in sound.' : 'Removes it from this server and the feeder.', go: 'Delete', danger: true, run: () => { S.sounds = S.sounds.filter((x) => x.id !== id); } }, el); },
+      talk: () => { S.talking = !S.talking; render(); },
+      'ble-pair-open': (_, el) => openDialog({ type: 'ble-pair' }, el),
+      'ble-import': () => { S.dialog = null; toast('ok', 'Asked PetKit once: Pura Air is already paired here. Nothing new.'); renderFloat(null); },
+      'ble-read': (id) => { const b = S.ble.find((x) => x.id === id); b.readAt = mockNow(); toast('ok', `Read ${b.name} through PuroBot: liquid ${b.liquid}%, battery ${b.battery}%.`); render(); },
+      'ble-spray': (id, el) => {
+        const b = S.ble.find((x) => x.id === id);
+        if (S.pending.t5) return toast('err', `PuroBot already has “${S.pending.t5.label}” queued.`);
+        openPopover({ type: 'ask', title: `Spray ${b.name}?`, body: 'PuroBot opens a Bluetooth session to it and runs one spray.', go: 'Spray', run: () => enqueue('t5', `${b.name} spray`, () => addLog('t5', `${b.name} spray`, 'From the portal')) }, el);
+      },
+      'ble-unpair': (id, el) => { const b = S.ble.find((x) => x.id === id); openDialog({ type: 'confirm', title: `Unpair ${b.name}?`, body: 'PuroBot stops talking to it. Pairing again needs its secret, which you can import from PetKit.', go: 'Unpair', danger: true, run: () => { S.ble = S.ble.filter((x) => x.id !== id); } }, el); },
+
+      // ---- advanced
+      'tz-save': (dev) => { const v = $('#tz-' + dev).value; if (v === S.tz[dev]) return; S.tz[dev] = v; syncLater(`${dev}:tz`); toast('ok', savedMsg(dev)); render(); },
+      'debuglog-toggle': (dev) => { S.debugLogs[dev] = !S.debugLogs[dev]; render(); },
+      'goto-devlog': (dev) => { S.devlog.dev = dev; nav('setup', null, 'logs'); },
+      patch: (arg, el) => {
+        const [dev, k] = arg.split(':'), [, label] = PATCHERS.find((p) => p[0] === k), short = DEVICES[dev].short;
+        if (S.patched[dev].includes(k)) {
+          return openDialog({ type: 'confirm', title: `Remove ${label} from ${short}?`, body: 'Restores the original file. The device reboots, which takes a few minutes.', go: 'Remove patcher', danger: true,
+            run: () => { toast('warn', `Removing ${label} from ${short}. It reboots…`); setTimeout(() => { S.patched[dev] = S.patched[dev].filter((x) => x !== k); toast('ok', `${label} removed. ${short} is back.`); render(); }, S.proto.fast ? 1500 : 4000); } }, el);
+        }
+        openDialog({ type: 'typed', pubkey: k === 'ssh', title: `Apply ${label} to ${short}?`, body: 'Downloads a file from the device, patches it here, checks the result and writes it back. The device reboots, so this takes a few minutes. If a reboot fails, undoing it can need a reflash.', word: short, go: 'Apply patcher',
+          run: () => { toast('warn', `Applying ${label} to ${short}. It reboots…`); setTimeout(() => { S.patched[dev].push(k); toast('ok', `${label} applied. ${short} rebooted and reported in.`); render(); }, S.proto.fast ? 1500 : 4000); } }, el);
+      },
+      'raw-open': (dev, el) => openDialog({ type: 'raw', dev }, el),
+      'remove-open': (dev, el) => { const d = DEVICES[dev]; openDialog({ type: 'typed', title: `Remove ${d.name}?`, body: 'Forgets the device and its settings on this server. Recorded events and media stay. If it calls in again it comes back as a new device.', word: d.short, go: 'Remove device', run: () => toast('info', `Prototype: ${d.short} would be removed now.`) }, el); },
+      'confirm-go': () => { const r = S.dialog.run; S.dialog = null; S.returnFocus = null; r(); render(); },
+
+      // ---- setup
+      'setup-tab': (k) => { S.setupTab = k; history.pushState(null, '', hashFor(S.route)); render(); },
+      'proxy-toggle': (_, el) => {
+        if (S.server.proxy) { S.server.proxy = false; toast('ok', 'Proxy mode off. Devices are answered locally again.'); return render(); }
+        openDialog({ type: 'confirm', title: 'Turn on proxy mode?', body: `Every device request is forwarded to PetKit’s cloud (${S.server.upstream}) and answered with its reply. Addresses, credentials and firmware in replies are redacted; a device PetKit refuses still gets the local answer.`, warn: 'Your devices’ traffic reaches PetKit while this is on.', go: 'Turn on', run: () => { S.server.proxy = true; } }, el);
+      },
+      'capture-toggle': () => { S.server.capture = !S.server.capture; if (S.server.capture) S.captures.unshift({ name: `capture-${isoDay()}T${hms(mockNow()).slice(0, 5).replace(':', '-')}.jsonl`, size: '0 KB' }); render(); },
+      'capture-dl': (name) => toast('info', `Prototype: downloads ${name}.`),
+      'capture-del': (name, el) => openDialog({ type: 'confirm', title: 'Delete this capture?', body: name, go: 'Delete', danger: true, run: () => { S.captures = S.captures.filter((c) => c.name !== name); } }, el),
+      'traffic-opt': (k) => { S.trafficOpts[k] = !S.trafficOpts[k]; render(); },
+      'traffic-clear': () => { S.traffic = []; render(); },
+      'face-del': (arg, el) => {
+        const [id, i] = arg.split(':'), p = S.pets.find((x) => x.id === id);
+        openDialog({ type: 'confirm', title: `Delete photo ${Number(i) + 1} of ${p.name}?`, body: 'The devices drop it at their next recognition update. Keep at least one clear photo per pet.', go: 'Delete', danger: true, run: () => p.faces.splice(Number(i), 1) }, el);
+      },
+      'ai-toggle': (dev) => { S.ai[dev].on = !S.ai[dev].on; syncLater(`${dev}:ai`); render(); },
+      'crop-save': () => { const d = S.dialog, p = S.pets.find((x) => x.id === d.pet); p.faces.push(d.src); S.dialog = null; toast('ok', `Added a reference photo for ${p.name}. Devices load it at their next recognition update.`); render(); },
       'pet-window': (n) => { S.petWindow = Number(n); render(); },
       'pet-edit': (id, el) => openDialog({ type: 'pet', id }, el),
       'pet-del': (id, el) => { const p = S.pets.find((x) => x.id === id); openDialog({ type: 'confirm-del', title: `Delete ${p.name}?`, body: 'Removes the pet and its reference photos from this server. Recorded events stay, without a name.', what: 'pet', id }, el); },
       'del-confirm': () => {
         const d = S.dialog;
-        if (d.what === 'pet') S.pets = S.pets.filter((p) => p.id !== d.id);
-        else S.schedules[d.dev] = S.schedules[d.dev].filter((s) => s.id !== d.id);
+        if (d.what === 'pet') { S.pets = S.pets.filter((p) => p.id !== d.id); Object.values(S.ai).forEach((a) => { a.loaded = a.loaded.filter((x) => x !== d.id); }); }
         S.dialog = null;
         S.returnFocus = null;
         render();
@@ -1239,10 +1899,17 @@
         render();
       },
     };
-    function markSync(s) {
-      if (S.proto.transport === 'mqtt') return;
-      s.sync = true;
-      setTimeout(() => { s.sync = false; render(); }, S.proto.fast ? 2500 : 9000);
+    // Draft path -> the [start, end] pair it names (ranges: "i", weekly: "i.j").
+    function edPair(path) {
+      const d = S.dialog, [i, j] = pth(path);
+      return schedTarget(d.dev, d.target).kind === 'weekly' ? d.draft[i].time[j] : d.draft[i];
+    }
+    // Typing in the editor never re-renders it (that would fight the time inputs);
+    // only the footer's verdict is patched.
+    function edFoot() {
+      const err = edValidate(S.dialog), msg = $('#ed-msg'), go = byFid('ed-save|');
+      if (msg) msg.innerHTML = err ? `<span style="color:var(--warn)">${esc(err)}</span>` : S.proto.transport === 'mqtt' ? 'Sent at once over MQTT.' : 'Stored here, then served on the next heartbeat.';
+      if (go) go.disabled = !!err;
     }
     const FORMS = {
       'pet-save': (fd) => {
@@ -1254,16 +1921,35 @@
         S.dialog = null;
         render();
       },
-      'sched-save': (fd) => {
-        const d = S.dialog, list = S.schedules[d.dev];
-        const clamp = (v) => Math.max(0, Math.min(3, Number(v) || 0));
-        const v = { name: String(fd.get('name')).trim(), type: fd.get('type'), time: fd.get('time'), end: fd.get('end') || undefined, days: fd.getAll('days').map(Number), h1: clamp(fd.get('h1')), h2: clamp(fd.get('h2')) };
-        if (!v.name || !v.time) return;
-        let s = list.find((x) => x.id === d.id);
-        if (s) Object.assign(s, v);
-        else list.push((s = { id: 's' + ++uid + 'n', on: true, ...v }));
-        markSync(s);
+      oneoff: (fd) => {
+        const d = S.dialog, date = String(fd.get('date')), at = String(fd.get('time'));
+        if (!date || !at || d.h1 + d.h2 < 1) return;
+        S.deferred.push({ id: 'd' + ++uid, date, at, h1: d.h1, h2: d.h2 });
         S.dialog = null;
+        toast('ok', `One-off feed scheduled: ${fmtDate(date)} ${at}.`);
+        render();
+      },
+      typed: (fd) => { const d = S.dialog; if (String(fd.get('word')).trim() !== d.word) return; S.dialog = null; S.returnFocus = null; d.run(); render(); },
+      raw: (fd) => {
+        const d = S.dialog;
+        try { JSON.parse(String(fd.get('params'))); } catch (e) { return toast('err', 'params is not valid JSON. Nothing was sent.'); }
+        S.dialog = null;
+        enqueue(d.dev, `Raw ${fd.get('method')}`, () => addLog(d.dev, `Raw ${fd.get('method')}`, 'Sent from Advanced'));
+        renderFloat(null);
+      },
+      'ble-pair': (fd) => { S.ble.push({ id: 'b' + ++uid, parent: 't5', name: 'Accessory', model: 'K3', mac: String(fd.get('mac')).toUpperCase(), liquid: 0, battery: 0, readAt: mockNow() }); S.dialog = null; toast('ok', 'Paired. PuroBot reads it on its next Bluetooth session.'); render(); },
+      provision: (fd) => {
+        S.prov = { running: true, steps: [] };
+        const steps = ['Asking the browser for a PetKit device in pairing mode…', 'Found Petkit_T5_8F21 (signal good)', `Sending Wi-Fi “${fd.get('ssid')}”, server ${fd.get('server')}, timezone ${fd.get('tz')}`, 'Device accepted the settings and is joining Wi-Fi', 'Done. It appears under Devices when it first calls this server, usually within a minute.'];
+        steps.forEach((s, i) => setTimeout(() => { S.prov.steps.push(s); if (i === steps.length - 1) S.prov.running = false; render(); }, (i + 1) * (S.proto.fast ? 400 : 1100)));
+        render();
+      },
+      retention: (fd) => { for (const k of Object.keys(S.server.retention)) { const n = Math.round(Number(fd.get(k))); if (n >= 1) S.server.retention[k] = n; } toast('ok', 'Retention saved. The nightly sweep uses it from tonight.'); render(); },
+      proxy: (fd) => { S.server.upstream = String(fd.get('upstream')).trim() || S.server.upstream; S.server.dns = String(fd.get('dns')).trim(); toast('ok', 'Saved. New upstream connections use it.'); render(); },
+      bind: (fd, form) => {
+        const ref = form.dataset.arg, u = S.unbound.find((x) => x.ref === ref), p = S.pets.find((x) => x.id === fd.get('pet'));
+        S.unbound = S.unbound.filter((x) => x.ref !== ref);
+        toast('ok', `Bound ${ref} to ${p.name}. ${u.seen} past visits now say ${p.name}.`);
         render();
       },
     };
@@ -1272,27 +1958,71 @@
       'clip-seek': (el) => { S.clip.pos = Number(el.value); tick(); },
       'feed-at': (el) => { if (el.value) { S.feed.at = el.value; const b = byFid('feed-confirm|'); if (b) b.textContent = `Schedule for ${el.value}`; } },
       'pet-face': (el) => {
-        const file = el.files && el.files[0], p = S.pets.find((x) => x.id === el.dataset.arg);
+        const file = el.files && el.files[0];
         if (!file) return;
-        if (file.type !== 'image/jpeg') return toast('err', 'Reference photos must be JPEG.');
-        p.faces.push(URL.createObjectURL(file));
-        toast('ok', `Added a reference photo for ${p.name}.`);
+        if (!['image/jpeg', 'image/png'].includes(file.type)) return toast('err', 'Reference photos must be JPEG or PNG.');
+        el.value = '';
+        openDialog({ type: 'crop', pet: el.dataset.arg, src: URL.createObjectURL(file), zoom: 1 }, el);
+      },
+      'sound-upload': (el) => {
+        const file = el.files && el.files[0];
+        if (!file) return;
+        S.sounds.push({ id: 'snd' + ++uid, name: file.name.replace(/\.[^.]+$/, ''), len: 2, selected: false });
+        el.value = '';
+        toast('ok', `Uploaded “${file.name}”. Converted for the feeder’s speaker.`);
         render();
       },
+      'ed-range': (el) => {
+        const [path, end] = el.dataset.arg.split(':'), m = c2m(el.value);
+        if (m === null) return;
+        const p = edPair(path);
+        p[Number(end)] = m;
+        const hint = $('#cross-' + path.replace('.', '-'));
+        if (hint) hint.textContent = p[1] < p[0] ? 'ends the next day' : '';
+      },
+      'ed-point': (el) => { const m = c2m(el.value); if (m !== null) S.dialog.draft[Number(el.dataset.arg)].time = m; },
+      'ed-ptype': (el) => { S.dialog.draft[Number(el.dataset.arg)].type = Number(el.value); },
+      'ed-meal': (el) => { const m = c2m(el.value), [g, i] = pth(el.dataset.arg); if (m !== null) S.dialog.draft.schedule[g].it[i].t = m * 60; },
+      'ed-num': (el) => {
+        const [path, k] = el.dataset.arg.split(':'), [g, i] = pth(path), n = Math.round(Number(el.value));
+        if (Number.isFinite(n) && n >= 0 && n <= 10) S.dialog.draft.schedule[g].it[i][k] = n;
+        edFoot();
+      },
+      'ed-daily': (el) => { const m = c2m(el.value); if (m !== null) S.dialog.draft.t = m * 60; },
+      typed: (el) => { const go = $('#typed-go'); if (go) go.disabled = el.value.trim() !== S.dialog.word; },
+      'crop-zoom': (el) => { S.dialog.zoom = Number(el.value); const img = $('.crop img'); if (img) img.style.transform = `scale(${el.value})`; },
+      'devlog-grep': (el) => { S.devlog.grep = el.value; const v = $('#devlog'); if (v) v.innerHTML = devlogRows(); },
+    };
+    // Committed on `change` (blur or Enter), not on every keystroke.
+    const COMMITS = {
+      'set-value': (el) => {
+        const [dev, k] = el.dataset.arg.split(':'), s = SETTINGS[dev].find((x) => x.k === k);
+        let v = el.value;
+        if (s.type === 'number') { v = Math.round(Number(v)); if (!(v >= s.min && v <= s.max)) { toast('err', `${s.label} must be ${s.min}–${s.max} ${s.unit}.`); return render(); } }
+        S.settings[dev][k] = v;
+        syncLater(`${dev}:${k}`);
+        toast('ok', savedMsg(dev));
+        render();
+      },
+      'devlog-dev': (el) => { S.devlog.dev = el.value; render(); },
     };
 
     // ---------------------------------------------------------------- events
     document.addEventListener('click', (ev) => {
       const el = ev.target.closest('[data-act]');
       // Click-away closes a popover, but never swallows the click that opened it.
-      if (S.popover && !ev.target.closest('#popover') && !(el && ['action', 'flow', 'feed-open', 'pet-import'].includes(el.dataset.act))) { S.popover = null; if (!el) return renderFloat(null); }
+      if (S.popover && !ev.target.closest('#popover') && !(el && ['action', 'flow', 'feed-open', 'pet-import', 'sound-play', 'ble-spray'].includes(el.dataset.act))) { S.popover = null; if (!el) return renderFloat(null); }
       if (!el || el.disabled) return;
       if (el.tagName === 'A' && el.dataset.act !== 'gate-testflight') ev.preventDefault();
       ACT[el.dataset.act](el.dataset.arg, el, ev);
     });
-    document.addEventListener('submit', (ev) => { ev.preventDefault(); const f = ev.target.dataset.form; if (FORMS[f]) FORMS[f](new FormData(ev.target)); });
+    document.addEventListener('submit', (ev) => { ev.preventDefault(); const f = ev.target.dataset.form; if (FORMS[f]) FORMS[f](new FormData(ev.target), ev.target); });
     document.addEventListener('input', (ev) => { const k = ev.target.dataset && ev.target.dataset.input; if (k && INPUTS[k] && ev.target.type !== 'file') INPUTS[k](ev.target); });
-    document.addEventListener('change', (ev) => { const k = ev.target.dataset && ev.target.dataset.input; if (k && ev.target.type === 'file') INPUTS[k](ev.target); });
+    document.addEventListener('change', (ev) => {
+      const ds = ev.target.dataset || {};
+      if (ds.input && ev.target.type === 'file') INPUTS[ds.input](ev.target);
+      if (ds.commit && COMMITS[ds.commit]) COMMITS[ds.commit](ev.target);
+    });
 
     // Hold-to-confirm (the override). Works with a pointer or a held Space/Enter.
     function startHold(el) {
@@ -1355,6 +2085,8 @@
       if (dev) nav('device', dev);
       else if (k.toLowerCase() === 'c') nav('cameras');
       else if (k.toLowerCase() === 'p') nav('pets');
+      else if (k.toLowerCase() === 's') nav('schedules');
+      else if (k === ',') nav('setup');
     });
     window.addEventListener('popstate', () => { S.route = parseHash(); S.popover = null; S.dialog = null; render(); });
     window.addEventListener('resize', () => { fitCams(); placePopover(); });
@@ -1367,6 +2099,7 @@
     try { continued = sessionStorage.getItem('petkit_continue_desktop') === '1'; } catch (e) { /* private mode */ }
     S.gate = isPhone && !continued;
     S.route = parseHash();
+    for (let i = 0; i < 14; i++) pushTraffic();
     render();
   </script>
 </body>
