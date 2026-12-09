@@ -29,7 +29,8 @@ from typing import TYPE_CHECKING
 from aiohttp import web
 
 from petkit_local.http.middleware import (
-    device_middleware, logging_middleware, never_fail_middleware, proxy_middleware,
+    allowlist_middleware, device_middleware, logging_middleware,
+    never_fail_middleware, proxy_middleware,
 )
 from petkit_local.http.handlers.signup import handle_signup
 from petkit_local.http.handlers.iot_device_info import handle_iot_device_info
@@ -91,7 +92,8 @@ def create_app(registry: DeviceRegistry, config: dict) -> web.Application:
     # before the upstream is chosen, and `logging_middleware` must wrap both so
     # the panel log shows what the device actually received.
     app = web.Application(middlewares=[
-        never_fail_middleware, logging_middleware, device_middleware, proxy_middleware])
+        never_fail_middleware, logging_middleware, device_middleware,
+        allowlist_middleware, proxy_middleware])
     app["registry"] = registry
     app["config"] = config
 

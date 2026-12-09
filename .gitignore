@@ -18,6 +18,9 @@ data/
 *.pem
 *.crt
 .env
+.env.vps
+api_token
+media/
 
 # Local virtualenv / build artifacts
 .venv/

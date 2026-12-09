@@ -53,6 +53,12 @@ PROXY_OUTCOME = "proxy_outcome"
 # from here. Importing `.logging` also rebinds the name `logging` on this module
 # to that submodule, which is why `log` is built first and nothing after this
 # point reaches for the stdlib module by name.
+from petkit_local.http.middleware.allowlist import (
+    allowlist_middleware,
+    device_matches_allowlist,
+    normalize_device_token,
+    parse_allowed_devices,
+)
 from petkit_local.http.middleware.device import (
     device_middleware,
     parse_form_body,
@@ -84,9 +90,13 @@ __all__ = [
     "Handler",
     "LOCAL_ONLY_ENDPOINTS",
     "PROXY_OUTCOME",
+    "allowlist_middleware",
+    "device_matches_allowlist",
     "device_middleware",
     "logging_middleware",
     "never_fail_middleware",
+    "normalize_device_token",
+    "parse_allowed_devices",
     "parse_form_body",
     "parse_x_device",
     "proxy_middleware",

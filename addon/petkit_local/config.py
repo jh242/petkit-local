@@ -263,6 +263,18 @@ class Config:
     #: must upload through a different host, port or TLS-terminating proxy than
     #: it calls the API on.
     bucket_endpoint: str = ""
+    #: Serve the media upload bucket over plain HTTP on `bucket_port`. Use ONLY
+    #: when bound to loopback behind a TLS-terminating reverse proxy (e.g. Caddy
+    #: presenting Let's Encrypt HTTPS at `bucket_endpoint`).
+    bucket_plain_http: bool = False
+
+    # VPS / agent API options (unused in default LAN / HA add-on installs).
+    api_token: str = ""
+    allowed_devices: str = ""
+    public_url: str = ""
+    go2rtc_api_listen: str = "127.0.0.1:1984"
+    feed_max_portions_per_call: int = 3
+    feed_max_portions_per_6h: int = 8
 
     # Device-facing MQTT TLS (Aliyun securemode=2). The plain listener stays up
     # for the internal bridge; a TLS listener is added on mqtt_tls_port.
@@ -428,6 +440,7 @@ class Config:
             "capture": self.capture,
             "capture_dir": self.capture_dir,
             "bucket_endpoint": self.bucket_endpoint,
+            "allowed_devices": self.allowed_devices,
             "data_dir": self.data_dir,
         }
 

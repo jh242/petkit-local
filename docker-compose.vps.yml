@@ -1,0 +1,77 @@
+# Hardened VPS deployment for jackh.cloud (behind existing Caddy on :80/:443).
+#
+# Quick start on the VPS:
+#   cp .env.vps.example .env.vps && $EDITOR .env.vps
+#   openssl rand -hex 32 > api_token && chmod 600 api_token
+#   mkdir -p data media
+#   docker compose -f docker-compose.vps.yml --env-file .env.vps up -d --build
+#
+# All host ports bind strictly to 127.0.0.1 so nothing bypasses Caddy.
+# jackh-mcp attaches to the `petkit_default` Docker network and calls
+# `http://petkit-local:8099/api/v1/...` directly with the shared `api_token`.
+
+services:
+  petkit-local:
+    build: ./addon
+    image: petkit-local:jackh
+    container_name: petkit-local
+    restart: unless-stopped
+    environment:
+      TZ: ${TZ:-America/New_York}
+      PETKIT_API_TOKEN_FILE: /run/secrets/petkit_api_token
+      PETKIT_ALLOWED_DEVICES: ${PETKIT_ALLOWED_DEVICES:-}
+      PETKIT_PUBLIC_URL: ${PETKIT_PUBLIC_URL:-https://petkit.jackh.cloud}
+      PETKIT_GO2RTC_API_LISTEN: "0.0.0.0:1984"
+      PETKIT_FEED_MAX_PORTIONS_PER_CALL: ${PETKIT_FEED_MAX_PORTIONS_PER_CALL:-3}
+      PETKIT_FEED_MAX_PORTIONS_PER_6H: ${PETKIT_FEED_MAX_PORTIONS_PER_6H:-8}
+    ports:
+      # Device HTTP API (Caddy routes http://petkit-dev.jackh.cloud here, restricted to home IP)
+      - "127.0.0.1:8080:8080"
+      # Media upload bucket (Caddy terminates Let's Encrypt TLS on https://petkit-oss.jackh.cloud)
+      - "127.0.0.1:9000:9000"
+      # Web panel & /api/v1/* (Caddy routes https://petkit.jackh.cloud here behind auth)
+      - "127.0.0.1:8099:8099"
+      # go2rtc HTTP/MSE live stream API (Caddy routes https://petkit.jackh.cloud/live/* here behind auth)
+      - "127.0.0.1:1984:1984"
+    volumes:
+      - ./data:/data
+      - ./media:/media/petkit
+      - ./api_token:/run/secrets/petkit_api_token:ro
+    networks:
+      - default
+    command:
+      - python3
+      - -m
+      - petkit_local.main
+      - --data-dir=/data
+      - --api-url=${PETKIT_API_URL:-http://petkit-dev.jackh.cloud/6/}
+      - --bucket-endpoint=${PETKIT_BUCKET_ENDPOINT:-https://petkit-oss.jackh.cloud}
+      - --bucket-plain-http
+      - --port=8080
+      - --web-port=8099
+      - --bucket-port=9000
+      - --no-ha
+      - --no-mqtt
+    mem_limit: 512m
+    init: true
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python3",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8099/api/v1/health', timeout=3)",
+        ]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+
+networks:
+  default:
+    name: petkit_default

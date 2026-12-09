@@ -7,8 +7,11 @@ single service.
 from __future__ import annotations
 
 import argparse
+import os
+from pathlib import Path
 
 from petkit_local.config import Config
+from petkit_local.utils.coerce import to_bool, to_int
 
 
 def _build_parser() -> argparse.ArgumentParser:
@@ -42,6 +45,18 @@ def _build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--bucket-endpoint", default=None,
                         help="Media bucket base URL the device is told to use "
                              "(default: https://<api-url host>:<bucket-port>)")
+    parser.add_argument("--bucket-plain-http", action="store_true",
+                        help="Listen on plain HTTP for the media bucket (when TLS is terminated by a reverse proxy)")
+    parser.add_argument("--api-token", default=None,
+                        help="Bearer token required for /api/v1/* endpoints (env: PETKIT_API_TOKEN)")
+    parser.add_argument("--api-token-file", default=None,
+                        help="Path to file containing Bearer token for /api/v1/* (env: PETKIT_API_TOKEN_FILE)")
+    parser.add_argument("--allowed-devices", default=None,
+                        help="Comma-separated allowlist of device IDs, serials, or MACs (env: PETKIT_ALLOWED_DEVICES)")
+    parser.add_argument("--public-url", default=None,
+                        help="Public base URL of the panel, e.g. https://petkit.jackh.cloud (env: PETKIT_PUBLIC_URL)")
+    parser.add_argument("--go2rtc-api-listen", default=None,
+                        help="go2rtc HTTP API listen address (default 127.0.0.1:1984; env: PETKIT_GO2RTC_API_LISTEN)")
     parser.add_argument("--debug", action="store_true", help="Enable debug logging")
     parser.add_argument("--ha-addon", action="store_true", help="Self-configure from /data/options.json + Supervisor (HA add-on mode)")
     return parser
@@ -98,6 +113,37 @@ def build_config(args: argparse.Namespace) -> Config:
             config.bucket_port = args.bucket_port
         if args.bucket_endpoint is not None:
             config.bucket_endpoint = args.bucket_endpoint
+        if args.bucket_plain_http or to_bool(os.environ.get("PETKIT_BUCKET_PLAIN_HTTP"), False):
+            config.bucket_plain_http = True
+        token_file = args.api_token_file or os.environ.get("PETKIT_API_TOKEN_FILE", "")
+        if args.api_token:
+            config.api_token = args.api_token.strip()
+        elif token_file:
+            p = Path(token_file)
+            if p.is_file():
+                config.api_token = p.read_text(encoding="utf-8").strip()
+        elif os.environ.get("PETKIT_API_TOKEN"):
+            config.api_token = os.environ["PETKIT_API_TOKEN"].strip()
+        if args.allowed_devices is not None:
+            config.allowed_devices = args.allowed_devices.strip()
+        elif os.environ.get("PETKIT_ALLOWED_DEVICES"):
+            config.allowed_devices = os.environ["PETKIT_ALLOWED_DEVICES"].strip()
+        if args.public_url is not None:
+            config.public_url = args.public_url.strip().rstrip("/")
+        elif os.environ.get("PETKIT_PUBLIC_URL"):
+            config.public_url = os.environ["PETKIT_PUBLIC_URL"].strip().rstrip("/")
+        if args.go2rtc_api_listen is not None:
+            config.go2rtc_api_listen = args.go2rtc_api_listen.strip()
+        elif os.environ.get("PETKIT_GO2RTC_API_LISTEN"):
+            config.go2rtc_api_listen = os.environ["PETKIT_GO2RTC_API_LISTEN"].strip()
+        if os.environ.get("PETKIT_FEED_MAX_PORTIONS_PER_CALL"):
+            config.feed_max_portions_per_call = max(
+                1, to_int(os.environ["PETKIT_FEED_MAX_PORTIONS_PER_CALL"], config.feed_max_portions_per_call)
+            )
+        if os.environ.get("PETKIT_FEED_MAX_PORTIONS_PER_6H"):
+            config.feed_max_portions_per_6h = max(
+                1, to_int(os.environ["PETKIT_FEED_MAX_PORTIONS_PER_6H"], config.feed_max_portions_per_6h)
+            )
         if args.debug:
             config.log_level = "DEBUG"
 

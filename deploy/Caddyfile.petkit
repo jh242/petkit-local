@@ -1,0 +1,45 @@
+# Append to `/etc/caddy/Caddyfile` on your Hostinger VPS (2.25.158.199)
+# and create 3 Hostinger DNS A records -> 2.25.158.199:
+#   petkit.jackh.cloud
+#   petkit-dev.jackh.cloud
+#   petkit-oss.jackh.cloud
+#
+# Generate a Caddy bcrypt password hash for the web panel with:
+#   docker exec caddy-dashboard caddy hash-password --plaintext 'YOUR-STRONG-PASSWORD'
+#
+# Replace YOUR_HOME_PUBLIC_IP with your residential WAN IP (curl -4 ifconfig.me from home).
+
+petkit.jackh.cloud {
+	basic_auth {
+		jack $2a$14$REPLACE_WITH_CADDY_BCRYPT_HASH
+	}
+
+	# go2rtc MSE/WebSocket live camera streams (sub-second playback in Safari/iOS/Chrome)
+	handle_path /live/* {
+		reverse_proxy 127.0.0.1:1984
+	}
+
+	# PetKit Local web panel + HTTPS Web Bluetooth provisioning
+	reverse_proxy 127.0.0.1:8099
+}
+
+# Device-facing HTTP API (BLE-provisioned devices dial http://petkit-dev.jackh.cloud/6/)
+http://petkit-dev.jackh.cloud {
+	@not_home not remote_ip YOUR_HOME_PUBLIC_IP/32
+	respond @not_home "Forbidden" 403
+
+	reverse_proxy 127.0.0.1:8080
+}
+
+# Device-facing media upload bucket (Let's Encrypt HTTPS -> plain HTTP loopback :9000)
+petkit-oss.jackh.cloud {
+	@not_home not remote_ip YOUR_HOME_PUBLIC_IP/32
+	respond @not_home "Forbidden" 403
+
+	# Large video clips up to 50 MB
+	request_body {
+		max_size 50MB
+	}
+
+	reverse_proxy 127.0.0.1:9000
+}

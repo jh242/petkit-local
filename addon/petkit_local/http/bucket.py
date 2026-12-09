@@ -21,6 +21,9 @@ from typing import TYPE_CHECKING
 
 from aiohttp import web
 
+from petkit_local.http.middleware.allowlist import (
+    device_matches_allowlist, parse_allowed_devices,
+)
 from petkit_local.utils.const import DEVICE_LOG_KEY_PREFIX
 from petkit_local.utils.jsonio import atomic_write_bytes
 from petkit_local.utils.paths import UnsafePathError, safe_join
@@ -35,7 +38,8 @@ log = logging.getLogger(__name__)
 def create_bucket_app(media_root: str, hub: "EventHub | None" = None,
                       log_root: str | None = None,
                       registry: "DeviceRegistry | None" = None,
-                      data_dir: str = "/data") -> web.Application:
+                      data_dir: str = "/data",
+                      allowed_devices: str = "") -> web.Application:
     """Build the OSS-compatible upload app the device's uploaders talk to.
 
     Args:
@@ -65,6 +69,7 @@ def create_bucket_app(media_root: str, hub: "EventHub | None" = None,
     app["registry"] = registry
     app["hub"] = hub
     app["data_dir"] = data_dir
+    app["allowed_devices"] = parse_allowed_devices(allowed_devices)
 
     app.router.add_route("GET", "/sounds/{device_id}/{filename}", handle_sound_file)
     app.router.add_route("PUT", "/{path:.*}", handle_put)
@@ -105,6 +110,24 @@ def _route(app: web.Application, path: str) -> tuple[str, str, list[str]] | None
     """
     parts = _key_parts(path)
     if not parts or parts[0] != DEVICE_LOG_KEY_PREFIX:
+        allowed = app.get("allowed_devices") or frozenset()
+        if allowed:
+            # Media keys issued by to_oss_sts have shape {type}/{petkit_id}/{cycleType}/...
+            did = None
+            if len(parts) >= 2:
+                try:
+                    did = int(parts[1])
+                except ValueError:
+                    did = None
+            reg = app.get("registry")
+            dev = reg.get(did) if (reg is not None and did is not None) else None
+            if not device_matches_allowlist(
+                allowed,
+                petkit_id=did,
+                serial=dev.serial_number if dev else None,
+                mac=dev.mac if dev else None,
+            ):
+                return None
         return "media", app["media_root"], parts
 
     log_root = app.get("log_root")

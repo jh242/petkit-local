@@ -72,3 +72,6 @@ BACKGROUND_TASKS = "background_tasks"
 #: Set from `main/lifecycle.py`, not from `create_panel_app`.
 MQTT_BROKER = "mqtt_broker"
 GO2RTC = "go2rtc"
+
+#: Agent-safe `/api/v1` feed portion rate limiter, owned by `create_panel_app`.
+FEED_GUARD = "feed_guard"

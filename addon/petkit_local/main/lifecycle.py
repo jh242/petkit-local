@@ -137,6 +137,11 @@ async def start_background(services: Services, app_instance: web.Application) ->
         # The panel reports WHY device logs cannot be collected, and an
         # unsplittable (or absent) bucket address is one of the two reasons.
         "bucket_endpoint": config.bucket_endpoint,
+        "api_token": config.api_token,
+        "public_url": config.public_url,
+        "go2rtc_api_listen": config.go2rtc_api_listen,
+        "feed_max_portions_per_call": config.feed_max_portions_per_call,
+        "feed_max_portions_per_6h": config.feed_max_portions_per_6h,
     }
     # Pass the SAME app_config dict the device-facing handlers read, so the
     # panel can flip runtime settings (proxy, capture) live with no restart.
@@ -179,43 +184,34 @@ async def start_background(services: Services, app_instance: web.Application) ->
     os.makedirs(device_log_root, exist_ok=True)
     app_config["device_log_root"] = device_log_root
     bucket_app = create_bucket_app(raw_root, hub=hub, log_root=device_log_root,
-                                   registry=registry, data_dir=config.data_dir)
+                                   registry=registry, data_dir=config.data_dir,
+                                   allowed_devices=config.allowed_devices)
     bucket_runner = web.AppRunner(bucket_app)
     await bucket_runner.setup()
-    # Bucket needs TLS: cloud parses the PAR URL as https:// and crashes
-    # on http://. Reuse the same self-signed cert as the MQTT TLS listener.
-    # Only the CERTIFICATE work is fallible here. The bind must stay outside
-    # the try: wrap `.start()` in it as well and an EADDRINUSE on 9000 —
-    # another add-on, a MinIO container — is "handled" by binding the same
-    # port again, which raises again and escapes `start_background`. A
-    # degradable condition becomes a crash loop, and the log line blaming TLS
-    # is never written.
+    # Bucket needs TLS when devices talk directly to it: `cloud` parses the PAR
+    # URL as https:// and crashes on http://. When `bucket_plain_http` is set,
+    # a reverse proxy in front (e.g. Caddy on Let's Encrypt HTTPS) terminates
+    # TLS and forwards to this loopback listener.
     bkt_ctx = None
-    try:
-        bkt_key = config.mqtt_key or f"{config.data_dir}/certs/broker.key"
-        # The device uploads to whatever `bucket_endpoint` names, and unlike
-        # MQTT -- where the patched mbedtls skips verification -- the uploader
-        # checks the certificate against the address it dialled. So that host
-        # has to be in the SAN, and it is not necessarily the host's own IP
-        # (`_get_host_ip`): those agree on a plain HA OS box and part company
-        # behind a reverse proxy, on a multi-homed host, or when the operator
-        # configured a name.
-        bucket_host = urlparse(config.bucket_endpoint or config.api_url).hostname
-        if ensure_self_signed(cert_path, bkt_key,
-                              extra_hosts=[bucket_host] if bucket_host else None):
-            bkt_ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
-            bkt_ctx.load_cert_chain(cert_path, bkt_key)
-    except Exception as e:
-        log.warning("Local bucket TLS failed (%s), falling back to plain HTTP", e)
+    if not config.bucket_plain_http:
+        try:
+            bkt_key = config.mqtt_key or f"{config.data_dir}/certs/broker.key"
+            bucket_host = urlparse(config.bucket_endpoint or config.api_url).hostname
+            if ensure_self_signed(cert_path, bkt_key,
+                                  extra_hosts=[bucket_host] if bucket_host else None):
+                bkt_ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+                bkt_ctx.load_cert_chain(cert_path, bkt_key)
+        except Exception as e:
+            log.warning("Local bucket TLS failed (%s), falling back to plain HTTP", e)
 
     await web.TCPSite(bucket_runner, "0.0.0.0", config.bucket_port,
                       ssl_context=bkt_ctx).start()
     if bkt_ctx is not None:
         log.info("Local bucket (HTTPS) on port %d -> %s", config.bucket_port, media_root)
+    elif config.bucket_plain_http:
+        log.info("Local bucket (plain HTTP behind reverse proxy) on port %d -> %s",
+                 config.bucket_port, media_root)
     else:
-        # Worth a warning rather than an info: the `cloud` process parses
-        # the upload URL as https:// and crashes on http://, so plain HTTP
-        # means media uploads will not work at all.
         log.warning("Local bucket on port %d (plain HTTP - cloud may reject)",
                     config.bucket_port)
     app_instance["bucket_runner"] = bucket_runner
