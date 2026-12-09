@@ -138,6 +138,7 @@ async def start_background(services: Services, app_instance: web.Application) ->
         # unsplittable (or absent) bucket address is one of the two reasons.
         "bucket_endpoint": config.bucket_endpoint,
         "api_token": config.api_token,
+        "api_override_token": config.api_override_token,
         "public_url": config.public_url,
         "go2rtc_api_listen": config.go2rtc_api_listen,
         "feed_max_portions_per_call": config.feed_max_portions_per_call,

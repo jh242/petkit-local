@@ -3,1131 +3,1313 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>petkit.jackh.cloud — Linear × Raycast Dark Glass Mockup</title>
-  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+  <title>petkit.jackh.cloud — Web Portal Prototype</title>
+  <!--
+    Reference prototype for docs/WEB_PORTAL_DESIGN.md. Self-contained on purpose:
+    no CDN, no build step, open the file directly.
+
+    What is REAL here and safe to copy into the React build: tokens, component
+    styling, information architecture, and the state machines (per-camera stream
+    state, per-device command queue, feed cap, cat-inside lock + override).
+    What is FAKED: the camera pictures, the event data, and time (the mock clock
+    starts at 23:20). The "Prototype" panel bottom-right drives the scenarios and
+    is not part of the product.
+  -->
   <style>
+    :root {
+      /* Linear × Raycast obsidian — values are the ones in WEB_PORTAL_DESIGN.md §1 */
+      --canvas: #08090a;
+      --sidebar: #0c0d0f;
+      --well: #050506;
+      --surface: rgba(255, 255, 255, 0.03);
+      --surface-hover: rgba(255, 255, 255, 0.055);
+      --surface-active: rgba(255, 255, 255, 0.085);
+      --border: rgba(255, 255, 255, 0.075);
+      --border-strong: rgba(255, 255, 255, 0.13);
+      --text: #f3f4f6;
+      --text-2: #9a9fa8; /* 7.4:1 on canvas */
+      --text-3: #7d828b; /* 5.1:1 on canvas — the floor for anything carrying data */
+      --primary-bg: #f3f4f6;
+      --primary-fg: #08090a;
+      --glass-bg: rgba(18, 19, 22, 0.74);
+      --glass-border: rgba(255, 255, 255, 0.11);
+      --glass-shadow: 0 18px 48px rgba(0, 0, 0, 0.68), inset 0 1px 0 rgba(255, 255, 255, 0.1);
+      /* Semantic colour: status dots and safety warnings ONLY. */
+      --ok: #4ade80;
+      --warn: #f59e0b;
+      --warn-bg: rgba(245, 158, 11, 0.1);
+      --warn-border: rgba(245, 158, 11, 0.28);
+      --err: #f87171;
+      --err-bg: rgba(248, 113, 113, 0.1);
+      --err-border: rgba(248, 113, 113, 0.3);
+      --r-sm: 6px;
+      --r: 8px;
+      --r-lg: 12px;
+      --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+    }
     * { box-sizing: border-box; }
+    html, body { height: 100%; }
     body {
       margin: 0;
-      padding: 0;
-      font-family: -apple-system, BlinkMacSystemFont, "Inter", "SF Pro Text", "Helvetica Neue", system-ui, sans-serif;
-      -webkit-font-smoothing: antialiased;
-      font-feature-settings: "cv02", "cv03", "cv04", "cv11";
-    }
-
-    /* Linear × Raycast Obsidian Palette — quiet matte base + restrained smoked optical glass */
-    .ln-dark {
-      --ln-canvas: #08090a;
-      --ln-sidebar: #0c0d0f;
-      --ln-well: #050506;
-      --ln-surface: rgba(255, 255, 255, 0.028);
-      --ln-surface-hover: rgba(255, 255, 255, 0.055);
-      --ln-surface-active: rgba(255, 255, 255, 0.085);
-      --ln-border: rgba(255, 255, 255, 0.075);
-      --ln-border-strong: rgba(255, 255, 255, 0.13);
-      --ln-text: #f3f4f6;
-      --ln-text-2: #8a8f98;
-      --ln-text-3: #5b6068;
-      --ln-primary-bg: #f3f4f6;
-      --ln-primary-fg: #08090a;
-      --ln-primary-hover: #ffffff;
-      --ln-glass-bg: rgba(18, 19, 22, 0.74);
-      --ln-glass-border: rgba(255, 255, 255, 0.11);
-      --ln-glass-shadow: 0 18px 48px rgba(0, 0, 0, 0.68), inset 0 1px 0 rgba(255, 255, 255, 0.10);
-      --ln-top-glow: radial-gradient(60% 35% at 50% 0%, rgba(255, 255, 255, 0.045) 0%, rgba(255, 255, 255, 0) 100%);
-      --ln-ok: #4ade80;
-      --ln-warn: #f59e0b;
-      --ln-warn-bg: rgba(245, 158, 11, 0.10);
-      --ln-warn-border: rgba(245, 158, 11, 0.28);
-    }
-
-    .ln-light {
-      --ln-canvas: #f7f7f8;
-      --ln-sidebar: #f1f2f4;
-      --ln-well: #0c0d0f;
-      --ln-surface: rgba(255, 255, 255, 0.78);
-      --ln-surface-hover: rgba(0, 0, 0, 0.035);
-      --ln-surface-active: rgba(0, 0, 0, 0.065);
-      --ln-border: rgba(0, 0, 0, 0.08);
-      --ln-border-strong: rgba(0, 0, 0, 0.15);
-      --ln-text: #111318;
-      --ln-text-2: #5e636e;
-      --ln-text-3: #8c919b;
-      --ln-primary-bg: #111318;
-      --ln-primary-fg: #f7f7f8;
-      --ln-primary-hover: #24272f;
-      --ln-glass-bg: rgba(255, 255, 255, 0.78);
-      --ln-glass-border: rgba(0, 0, 0, 0.10);
-      --ln-glass-shadow: 0 16px 40px rgba(0, 0, 0, 0.12), inset 0 1px 0 rgba(255, 255, 255, 0.85);
-      --ln-top-glow: radial-gradient(60% 35% at 50% 0%, rgba(255, 255, 255, 0.65) 0%, rgba(255, 255, 255, 0) 100%);
-      --ln-ok: #16a34a;
-      --ln-warn: #b45309;
-      --ln-warn-bg: rgba(217, 119, 6, 0.09);
-      --ln-warn-border: rgba(217, 119, 6, 0.26);
-    }
-
-    .ln-app {
-      background: var(--ln-top-glow), var(--ln-canvas);
-      color: var(--ln-text);
+      background: var(--canvas);
+      color: var(--text);
+      font: 13px/1.45 -apple-system, BlinkMacSystemFont, "Inter", "SF Pro Text", "Helvetica Neue", system-ui, sans-serif;
       letter-spacing: -0.008em;
+      -webkit-font-smoothing: antialiased;
     }
+    button, input, select { font: inherit; color: inherit; letter-spacing: inherit; }
+    button { cursor: pointer; }
+    button:disabled { cursor: not-allowed; }
+    h1, h2, h3, p, dl, dd, ul { margin: 0; padding: 0; }
+    ul { list-style: none; }
+    svg { display: block; flex: none; }
+    :focus { outline: none; }
+    :focus-visible { outline: 2px solid var(--text); outline-offset: 2px; border-radius: var(--r-sm); }
+    .mono { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+    .t2 { color: var(--text-2); }
+    .t3 { color: var(--text-3); }
+    .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+    .row { display: flex; align-items: center; gap: 8px; }
+    .between { justify-content: space-between; }
+    .wrap { flex-wrap: wrap; }
+    .grow { flex: 1; min-width: 0; }
+    .trunc { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
-    .ln-sidebar {
-      background: var(--ln-sidebar);
-      border-right: 1px solid var(--ln-border);
+    /* ---- Shell ---------------------------------------------------------- */
+    .app { display: grid; grid-template-columns: 220px minmax(0, 1fr); height: 100vh; }
+    .sidebar { background: var(--sidebar); border-right: 1px solid var(--border); display: flex; flex-direction: column; padding: 12px 10px; gap: 16px; overflow-y: auto; }
+    .main { overflow-y: auto; min-width: 0; }
+    .page { padding: 20px 24px 96px; display: flex; flex-direction: column; gap: 16px; max-width: 1680px; }
+    .page-head h1 { font-size: 15px; font-weight: 600; }
+    .ws { padding: 4px 6px; }
+    .ws-mark { width: 20px; height: 20px; border-radius: var(--r-sm); background: var(--primary-bg); color: var(--primary-fg); display: grid; place-items: center; font-weight: 700; font-size: 11px; }
+    .nav-label { padding: 0 8px 4px; font-size: 11px; color: var(--text-3); font-weight: 500; }
+    .nav-item { width: 100%; display: flex; align-items: center; gap: 8px; padding: 6px 8px; border: 0; border-radius: var(--r-sm); background: transparent; color: var(--text-2); text-align: left; text-decoration: none; }
+    .nav-item:hover { background: var(--surface-hover); color: var(--text); }
+    .nav-item[aria-current="page"] { background: var(--surface-active); color: var(--text); }
+    .kbd { font-family: var(--mono); font-size: 11px; line-height: 1.4; padding: 1px 5px; border-radius: 4px; background: var(--surface-hover); border: 1px solid var(--border); color: var(--text-2); }
+    .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--text-3); flex: none; }
+    .dot.ok { background: var(--ok); }
+    .dot.warn { background: var(--warn); }
+    .dot.err { background: var(--err); }
+    .dot.pulse { animation: pulse 2s ease-in-out infinite; }
+    @keyframes pulse { 50% { opacity: 0.35; } }
+    @media (prefers-reduced-motion: reduce) { .dot.pulse { animation: none; } }
+
+    /* ---- Flat surfaces (never glass) ------------------------------------ */
+    .panel { background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-lg); }
+    .panel-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 14px; border-bottom: 1px solid var(--border); min-height: 44px; }
+    .panel-head h2 { font-size: 13px; font-weight: 600; }
+    .panel-body { padding: 14px; }
+    .rows > * + * { border-top: 1px solid var(--border); }
+
+    /* ---- Buttons --------------------------------------------------------- */
+    .btn { text-decoration: none; display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 5px 10px; border-radius: var(--r-sm); font-size: 12px; font-weight: 500; white-space: nowrap; background: var(--surface); border: 1px solid var(--border-strong); color: var(--text); transition: background 0.12s, border-color 0.12s, opacity 0.12s; }
+    .btn:hover:not(:disabled) { background: var(--surface-hover); border-color: rgba(255, 255, 255, 0.2); }
+    .btn:disabled { opacity: 0.4; }
+    /* The monochrome primary is reserved for the action that commits something. */
+    .btn.primary { background: var(--primary-bg); color: var(--primary-fg); border-color: transparent; }
+    .btn.primary:hover:not(:disabled) { background: #fff; }
+    .btn.ghost { background: transparent; border-color: transparent; color: var(--text-2); }
+    .btn.ghost:hover:not(:disabled) { background: var(--surface-hover); color: var(--text); border-color: transparent; }
+    .btn.icon { padding: 5px; }
+    .btn.warn { background: var(--warn-bg); border-color: var(--warn-border); color: var(--warn); }
+    .btn.locked { border-color: var(--warn-border); }
+    .hold { position: relative; overflow: hidden; }
+    .hold::before { content: ""; position: absolute; inset: 0; background: var(--warn); opacity: 0.28; transform: scaleX(0); transform-origin: left; }
+    .hold.holding::before { transform: scaleX(1); transition: transform 1.5s linear; }
+    .seg { display: inline-flex; padding: 2px; border-radius: var(--r-sm); background: var(--surface); border: 1px solid var(--border); gap: 2px; }
+    .seg button { border: 0; background: transparent; color: var(--text-2); padding: 3px 9px; border-radius: 4px; font-size: 12px; font-weight: 500; white-space: nowrap; }
+    .seg button:hover:not(:disabled) { color: var(--text); }
+    .seg button[aria-pressed="true"], .seg button[aria-checked="true"] { background: var(--surface-active); color: var(--text); }
+    .seg button:disabled { opacity: 0.4; }
+    .switch { width: 28px; height: 16px; border-radius: 8px; border: 1px solid var(--border-strong); background: var(--surface); padding: 1px; display: inline-flex; flex: none; }
+    .switch::after { content: ""; width: 12px; height: 12px; border-radius: 50%; background: var(--text-3); transition: transform 0.12s; }
+    .switch[aria-checked="true"] { background: var(--surface-active); }
+    .switch[aria-checked="true"]::after { transform: translateX(12px); background: var(--text); }
+    .chip { display: inline-flex; align-items: center; gap: 6px; padding: 3px 8px; border-radius: var(--r-sm); font-size: 12px; border: 1px solid var(--border); background: var(--surface); color: var(--text-2); white-space: nowrap; }
+    .chip.warn { background: var(--warn-bg); border-color: var(--warn-border); color: var(--warn); }
+    .banner { display: flex; gap: 8px; align-items: flex-start; padding: 8px 10px; border-radius: var(--r); font-size: 12px; background: var(--warn-bg); border: 1px solid var(--warn-border); color: var(--warn); }
+    .banner.err { background: var(--err-bg); border-color: var(--err-border); color: var(--err); }
+
+    /* ---- Camera tiles ---------------------------------------------------- */
+    .cam-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+    .cam-grid.focused { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); grid-template-rows: auto auto; align-items: start; }
+    .cam-grid.focused .cam.is-focus { grid-row: 1 / span 2; }
+    .cam { background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-lg); overflow: hidden; display: flex; flex-direction: column; min-width: 0; container-type: inline-size; }
+    /* Small tiles (focus-mode side column, narrow windows) drop the secondary HUD
+       pill and give the name its own line instead of letting anything collide. */
+    @container (max-width: 340px) {
+      .hud.res, .cam-meta { display: none; }
+      .cam-foot > .grow { flex-basis: 100%; }
     }
+    /* Matte monitor well. Feeds are CONTAINED, never cropped (§3.2). */
+    .well { position: relative; background: var(--well); aspect-ratio: 16 / 9; display: flex; justify-content: center; overflow: hidden; }
+    .well.sq { aspect-ratio: 1 / 1; max-height: 520px; width: 100%; }
+    .feed { height: 100%; max-width: 100%; position: relative; }
+    .feed.a11 { aspect-ratio: 1 / 1; }
+    .feed.a169 { aspect-ratio: 16 / 9; }
+    .feed svg { width: 100%; height: 100%; }
+    .feed.still svg { filter: grayscale(0.5) brightness(0.72); }
+    .feed .osd { position: absolute; left: 6px; bottom: 5px; font: 10px/1 var(--mono); color: rgba(255, 255, 255, 0.78); text-shadow: 0 1px 2px #000; }
+    .hud-bar { position: absolute; top: 8px; left: 8px; right: 8px; display: flex; justify-content: space-between; gap: 6px; pointer-events: none; }
+    .hud-bar > * { pointer-events: auto; }
+    .hud.res { flex: none; }
+    .well-center { position: absolute; inset: 0; display: grid; place-items: center; pointer-events: none; }
+    .well-center > * { pointer-events: auto; }
+    .cam-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 10px; border-top: 1px solid var(--border); flex-wrap: wrap; }
 
-    .ln-surface {
-      background: var(--ln-surface);
-      border: 1px solid var(--ln-border);
+    /* ---- Liquid glass: floating surfaces ONLY (HUD pills, popovers, dialogs, ⌘K, toast) ---- */
+    .glass { background: var(--glass-bg); -webkit-backdrop-filter: blur(22px) saturate(145%); backdrop-filter: blur(22px) saturate(145%); border: 1px solid var(--glass-border); box-shadow: var(--glass-shadow); }
+    .hud { display: inline-flex; align-items: center; gap: 6px; padding: 3px 8px; border-radius: var(--r-sm); font: 11px/1.5 var(--mono); color: var(--text); white-space: nowrap; min-width: 0; overflow: hidden; box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1), 0 6px 18px rgba(0, 0, 0, 0.35); }
+    button.hud { font-family: inherit; font-weight: 500; font-size: 12px; padding: 6px 12px; }
+    button.hud:hover { background: rgba(40, 42, 48, 0.8); }
+    .popover { position: fixed; z-index: 40; width: 340px; border-radius: var(--r-lg); padding: 12px; display: flex; flex-direction: column; gap: 10px; }
+    .popover h3, .dialog h3 { font-size: 13px; font-weight: 600; }
+    .scrim { position: fixed; inset: 0; z-index: 50; background: rgba(0, 0, 0, 0.5); display: grid; place-items: start center; padding-top: 12vh; }
+    .dialog { width: min(440px, calc(100vw - 32px)); border-radius: var(--r-lg); overflow: hidden; }
+    .dialog.wide { width: min(640px, calc(100vw - 32px)); }
+    .dialog-body { padding: 14px; display: flex; flex-direction: column; gap: 12px; }
+    .dialog-foot { display: flex; justify-content: flex-end; gap: 8px; padding: 10px 14px; border-top: 1px solid var(--glass-border); }
+    .toast { position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%); z-index: 60; border-radius: var(--r); padding: 8px 12px; display: flex; align-items: center; gap: 8px; font-size: 12px; max-width: min(560px, calc(100vw - 32px)); }
+
+    /* ---- ⌘K ---------------------------------------------------------------- */
+    .cmdk-input { width: 100%; background: transparent; border: 0; padding: 12px 14px; font-size: 14px; border-bottom: 1px solid var(--glass-border); }
+    .cmdk-input:focus-visible { outline: none; }
+    .cmdk-list { max-height: 340px; overflow-y: auto; padding: 6px; }
+    .cmdk-group { padding: 8px 8px 4px; font-size: 11px; color: var(--text-3); }
+    .cmdk-item { width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 7px 8px; border: 0; background: transparent; border-radius: var(--r-sm); text-align: left; color: var(--text-2); }
+    .cmdk-item[aria-selected="true"] { background: var(--surface-active); color: var(--text); }
+
+    /* ---- Forms ------------------------------------------------------------- */
+    .field { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--text-2); }
+    .input { background: rgba(0, 0, 0, 0.3); border: 1px solid var(--border-strong); border-radius: var(--r-sm); padding: 6px 8px; color: var(--text); width: 100%; color-scheme: dark; }
+    .daypick { display: flex; gap: 4px; }
+    .daypick label { position: relative; }
+    .daypick input { position: absolute; opacity: 0; inset: 0; }
+    .daypick span { display: grid; place-items: center; width: 34px; height: 26px; border-radius: var(--r-sm); border: 1px solid var(--border); font-size: 11px; color: var(--text-3); }
+    .daypick input:checked + span { background: var(--surface-active); color: var(--text); border-color: var(--border-strong); }
+    .daypick input:focus-visible + span { outline: 2px solid var(--text); outline-offset: 2px; }
+    .stepper { display: inline-flex; align-items: center; gap: 8px; }
+    .stepper .mono { width: 16px; text-align: center; font-size: 14px; }
+
+    /* ---- 24h scrubber -------------------------------------------------------- */
+    .lane { display: grid; grid-template-columns: 84px minmax(0, 1fr); align-items: center; gap: 10px; height: 26px; }
+    .lane.dim { opacity: 0.35; }
+    .track { position: relative; height: 100%; border-left: 1px solid var(--border); border-right: 1px solid var(--border); }
+    .track::before { content: ""; position: absolute; left: 0; right: 0; top: 50%; border-top: 1px solid var(--border); }
+    .mark { position: absolute; top: 50%; width: 18px; height: 18px; margin: -9px 0 0 -9px; border: 0; background: transparent; padding: 0; display: grid; place-items: center; }
+    .mark i { display: grid; place-items: center; min-width: 8px; height: 8px; border-radius: 4px; background: var(--text-2); font: 9px/1 var(--mono); font-style: normal; color: var(--canvas); }
+    .mark.multi i { min-width: 14px; height: 14px; border-radius: 7px; padding: 0 3px; }
+    .mark:hover i, .mark[aria-pressed="true"] i { background: var(--text); box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.16); }
+    .now-line { position: absolute; top: -2px; bottom: -2px; border-left: 1px solid var(--text-3); }
+    .axis { position: relative; height: 16px; margin-left: 94px; font: 11px/16px var(--mono); color: var(--text-3); }
+    .axis span { position: absolute; transform: translateX(-50%); }
+    .axis span:first-child { transform: none; }
+    .axis span:last-child { transform: translateX(-100%); }
+
+    /* ---- Lists, telemetry, misc --------------------------------------------- */
+    .ev { width: 100%; display: grid; grid-template-columns: 44px 86px minmax(0, 1fr) auto; align-items: center; gap: 10px; padding: 8px 14px; border: 0; background: transparent; text-align: left; }
+    button.ev:hover { background: var(--surface-hover); }
+    .ev[aria-expanded="true"] { background: var(--surface-hover); }
+    .player { padding: 12px 14px; display: grid; grid-template-columns: 240px minmax(0, 1fr); gap: 14px; align-items: center; background: rgba(0, 0, 0, 0.2); }
+    .player input[type="range"] { width: 100%; accent-color: var(--text); }
+    .tele { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1px; background: var(--border); border-radius: 0 0 var(--r-lg) var(--r-lg); overflow: hidden; }
+    .tele > div { background: #0d0e10; padding: 10px 14px; }
+    .tele dt { font-size: 11px; color: var(--text-3); }
+    .tele dd { font-family: var(--mono); font-variant-numeric: tabular-nums; font-size: 13px; margin-top: 2px; }
+    .meter { height: 4px; border-radius: 2px; background: var(--surface-active); overflow: hidden; }
+    .meter i { display: block; height: 100%; background: var(--text-2); }
+    .meter.capped i { background: var(--warn); }
+    .cols { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 16px; align-items: start; }
+    .stack { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+    .pet-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(380px, 1fr)); gap: 16px; }
+    .stat4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+    .stat4 div span, .stat3 div span { display: block; font-size: 11px; color: var(--text-3); }
+    .stat3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; text-align: center; }
+    .mug { width: 40px; height: 40px; border-radius: var(--r); background: var(--well); border: 1px solid var(--border); display: grid; place-items: center; color: var(--text-3); font-size: 11px; overflow: hidden; }
+    .mug img { width: 100%; height: 100%; object-fit: cover; }
+
+    /* ---- Prototype-only scenario panel (NOT product UI) ---------------------- */
+    .proto { position: fixed; right: 16px; bottom: 16px; z-index: 45; font-size: 12px; }
+    .proto-panel { width: 250px; margin-bottom: 8px; padding: 10px; border-radius: var(--r-lg); border: 1px dashed var(--border-strong); background: #101114; display: flex; flex-direction: column; gap: 6px; }
+    .proto-panel label { display: flex; justify-content: space-between; align-items: center; gap: 8px; color: var(--text-2); }
+    .proto > .btn { border-style: dashed; float: right; }
+
+    /* ---- Phone handoff gate --------------------------------------------------- */
+    .gate { min-height: 100vh; display: grid; place-items: center; padding: 24px; }
+    .gate-card { max-width: 340px; width: 100%; padding: 24px; display: flex; flex-direction: column; gap: 14px; text-align: center; }
+    .gate-card .btn { padding: 10px; font-size: 14px; }
+
+    @media (max-width: 1180px) {
+      .cols { grid-template-columns: minmax(0, 1fr); }
+      .cam-foot .cam-meta { display: none; }
     }
-
-    /* Architectural Liquid Glass — reserved ONLY for elevated surfaces, HUDs, popovers & ⌘K */
-    .ln-glass {
-      background: var(--ln-glass-bg);
-      backdrop-filter: blur(22px) saturate(145%);
-      -webkit-backdrop-filter: blur(22px) saturate(145%);
-      border: 1px solid var(--ln-glass-border);
-      box-shadow: var(--ln-glass-shadow);
-    }
-
-    .ln-hud {
-      background: rgba(12, 13, 16, 0.68);
-      backdrop-filter: blur(18px) saturate(140%);
-      -webkit-backdrop-filter: blur(18px) saturate(140%);
-      border: 1px solid rgba(255, 255, 255, 0.11);
-      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.09), 0 6px 18px rgba(0, 0, 0, 0.35);
-      color: #f3f4f6;
-    }
-
-    .ln-btn-primary {
-      background: var(--ln-primary-bg);
-      color: var(--ln-primary-fg);
-      border: 1px solid transparent;
-      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35), 0 1px 2px rgba(0, 0, 0, 0.25);
-      transition: background 0.12s ease, opacity 0.12s ease, transform 0.1s ease;
-      cursor: pointer;
-    }
-    .ln-btn-primary:hover:not(:disabled) { background: var(--ln-primary-hover); }
-    .ln-btn-primary:active:not(:disabled) { transform: scale(0.98); }
-    .ln-btn-primary:disabled { opacity: 0.36; cursor: not-allowed; }
-
-    .ln-btn-secondary {
-      background: var(--ln-surface);
-      color: var(--ln-text);
-      border: 1px solid var(--ln-border-strong);
-      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
-      transition: background 0.12s ease, border-color 0.12s ease, opacity 0.12s ease;
-      cursor: pointer;
-    }
-    .ln-btn-secondary:hover:not(:disabled) { background: var(--ln-surface-hover); border-color: rgba(255,255,255,0.2); }
-    .ln-btn-secondary:disabled { opacity: 0.36; cursor: not-allowed; }
-
-    .ln-btn-ghost {
-      background: transparent;
-      color: var(--ln-text-2);
-      border: 1px solid transparent;
-      transition: background 0.12s ease, color 0.12s ease;
-      cursor: pointer;
-    }
-    .ln-btn-ghost:hover { background: var(--ln-surface-hover); color: var(--ln-text); }
-
-    .ln-kbd {
-      font-family: ui-monospace, "SF Mono", Menlo, monospace;
-      font-size: 11px;
-      padding: 1px 5px;
-      border-radius: 4px;
-      background: var(--ln-surface-hover);
-      border: 1px solid var(--ln-border);
-      color: var(--ln-text-2);
-      line-height: 1.4;
-    }
-
-    .ln-mono {
-      font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
-      font-variant-numeric: tabular-nums;
-    }
-
-    .browser-shell {
-      width: 100%;
-      max-width: 1240px;
-      border-radius: 14px;
-      overflow: hidden;
-      border: 1px solid var(--border);
-      box-shadow: 0 28px 70px rgba(0, 0, 0, 0.42);
-    }
-
-    .no-scrollbar::-webkit-scrollbar { display: none; }
-    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
-
-    @keyframes subtlePulse {
-      0%, 100% { opacity: 1; }
-      50% { opacity: 0.38; }
-    }
-    .live-pulse { animation: subtlePulse 2s ease-in-out infinite; }
   </style>
 </head>
-<body class="bg-[var(--background)] text-[var(--foreground)] min-h-screen">
-  <div class="max-w-7xl mx-auto px-4 sm:px-6 py-5 space-y-4">
-
-    <!-- Studio Toolbar -->
-    <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 flex flex-wrap items-center justify-between gap-3">
-      <div class="space-y-0.5">
-        <div class="flex items-center gap-2">
-          <span class="px-2 py-0.5 rounded text-xs font-medium bg-[var(--secondary)] text-[var(--secondary-foreground)]">Linear × Raycast · Restrained Dark Glass</span>
-          <span class="text-xs text-[var(--muted-foreground)] font-mono">https://petkit.jackh.cloud · @base-ui/react</span>
-        </div>
-        <h1 class="text-base sm:text-lg font-semibold tracking-tight">Director Desk — Linear Obsidian + Architectural Glass</h1>
-      </div>
-
-      <div class="flex flex-wrap items-center gap-2">
-        <div class="inline-flex rounded-lg p-0.5 bg-[var(--background)] border border-[var(--border)] text-xs font-medium">
-          <button data-stream="live" class="st-btn px-2.5 py-1 rounded-md">Live MSE</button>
-          <button data-stream="snapshot" class="st-btn px-2.5 py-1 rounded-md">Today (Clips)</button>
-        </div>
-        <button data-toggle-cat="1" id="catToggle" class="px-2.5 py-1.5 rounded-lg border text-xs font-medium">Cat in Box: Off</button>
-        <button data-cmdk="toggle" class="px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--background)] text-xs font-medium">Open ⌘K</button>
-        <div class="inline-flex rounded-lg p-0.5 bg-[var(--background)] border border-[var(--border)] text-xs font-medium">
-          <button data-theme="dark" class="th-btn px-2.5 py-1 rounded-md">Obsidian</button>
-          <button data-theme="light" class="th-btn px-2.5 py-1 rounded-md">Light</button>
-        </div>
-      </div>
-    </div>
-
-    <!-- Interactive Browser Preview -->
-    <div id="mount" class="flex justify-center overflow-x-auto pb-2"></div>
-  </div>
+<body>
+  <div id="root"></div>
+  <div id="float"></div>
 
   <script>
-    // Crisp 1.5px stroke monochrome SVG icons (Lucide / Linear discipline — zero emojis)
-    const ICONS = {
-      video: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="m16 13 5.223 3.482a.5.5 0 0 0 .777-.416V7.87a.5.5 0 0 0-.752-.432L16 10.5"/><rect x="2" y="6" width="14" height="12" rx="2"/></svg>`,
-      clock: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>`,
-      heart: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/></svg>`,
-      sliders: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><line x1="21" x2="14" y1="4" y2="4"/><line x1="10" x2="3" y1="4" y2="4"/><line x1="21" x2="12" y1="12" y2="12"/><line x1="8" x2="3" y1="12" y2="12"/><line x1="21" x2="16" y1="20" y2="20"/><line x1="12" x2="3" y1="20" y2="20"/><line x1="14" x2="14" y1="2" y2="6"/><line x1="8" x2="8" y1="10" y2="14"/><line x1="16" x2="16" y1="18" y2="22"/></svg>`,
-      search: `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>`,
-      terminal: `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><polyline points="4 17 10 11 4 5"/><line x1="12" x2="20" y1="19" y2="19"/></svg>`,
-      volumeX: `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="22" x2="16" y1="9" y2="15"/><line x1="16" x2="22" y1="9" y2="15"/></svg>`,
-      volume2: `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>`,
-      camera: `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/></svg>`,
-      pause: `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/></svg>`,
-      play: `<svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor"><polygon points="6 4 20 12 6 20 6 4"/></svg>`,
-      chevron: `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>`,
-      arrowUpRight: `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M7 7h10v10"/><path d="M7 17 17 7"/></svg>`,
-      shieldAlert: `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="M12 8v4"/><path d="M12 16h.01"/></svg>`,
-      image: `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/></svg>`,
+    'use strict';
+    // ---------------------------------------------------------------- utilities
+    const $ = (sel, root = document) => root.querySelector(sel);
+    const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    // Monochrome 1.5px-stroke icons (§1). One stroke weight, no exceptions.
+    const PATHS = {
+      video: '<path d="m16 13 5.2 3.5a.5.5 0 0 0 .8-.4V7.9a.5.5 0 0 0-.8-.4L16 10.5"/><rect x="2" y="6" width="14" height="12" rx="2"/>',
+      heart: '<path d="M19 14c1.5-1.5 3-3.2 3-5.5A5.5 5.5 0 0 0 16.500 3c-1.800 0-3 .5-4.500 2-1.500-1.500-2.700-2-4.500-2A5.500 5.500 0 0 0 2 8.500c0 2.300 1.500 4 3 5.500l7 7Z"/>',
+      search: '<circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>',
+      mute: '<path d="M11 5 6 9H2v6h4l5 4V5z"/><path d="m22 9-6 6"/><path d="m16 9 6 6"/>',
+      sound: '<path d="M11 5 6 9H2v6h4l5 4V5z"/><path d="M15.500 8.500a5 5 0 0 1 0 7"/><path d="M19 5a10 10 0 0 1 0 14"/>',
+      play: '<path d="M6 4 20 12 6 20Z"/>',
+      pause: '<path d="M7 4v16"/><path d="M17 4v16"/>',
+      expand: '<path d="M15 3h6v6"/><path d="M9 21H3v-6"/><path d="m21 3-7 7"/><path d="m3 21 7-7"/>',
+      shrink: '<path d="M4 14h6v6"/><path d="M20 10h-6V4"/><path d="m14 10 7-7"/><path d="m3 21 7-7"/>',
+      out: '<path d="M7 7h10v10"/><path d="M7 17 17 7"/>',
+      lock: '<rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',
+      alert: '<path d="M12 9v4"/><path d="M12 17h.01"/><path d="M10.300 3.900 1.800 18a2 2 0 0 0 1.700 3h17a2 2 0 0 0 1.700-3L13.700 3.900a2 2 0 0 0-3.400 0z"/>',
+      image: '<rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.100-3.100a2 2 0 0 0-2.800 0L6 21"/>',
+      edit: '<path d="M12 20h9"/><path d="M16.500 3.500a2.100 2.100 0 0 1 3 3L7 19l-4 1 1-4Z"/>',
+      trash: '<path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="m19 6-1 14H6L5 6"/>',
+      plus: '<path d="M12 5v14"/><path d="M5 12h14"/>',
+      minus: '<path d="M5 12h14"/>',
+      x: '<path d="M18 6 6 18"/><path d="m6 6 12 12"/>',
+      left: '<path d="m15 18-6-6 6-6"/>',
+      right: '<path d="m9 18 6-6-6-6"/>',
+      exit: '<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5"/><path d="M21 12H9"/>',
     };
+    const ic = (name, size = 14) => `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${PATHS[name]}</svg>`;
 
-    const state = {
-      theme: 'dark',
-      streamMode: 'live',
-      view: 'cameras',         // 'cameras' | 'timeline' | 'pets' | 'schedules'
-      activeCam: 't5',
-      streamPaused: false,
-      connectingCam: null,
-      catInside: false,
-      playingClip: null,
-      eventFilter: 'all',
-      muted: true,
-      openPopover: null,       // null | 'clean' | 'recovery' | 'feed' | 'flow'
-      cmdOpen: false,
-      hopper1: 1,
-      hopper2: 1,
-      feedUsed6h: 2,
-      feedMax6h: 8,
-      fountainMode: 'motion_activated',
-      pendingCmd: null,
-      pendingTimer: null,
-      toast: null,
-      toastTimer: null,
-      schedules: [
-        { id: 's1', dev: 'YumShare Dual-Hopper 2', name: 'Morning Breakfast', time: '07:00', days: 'Daily', spec: 'H1: 1 · H2: 1', on: true },
-        { id: 's2', dev: 'YumShare Dual-Hopper 2', name: 'Afternoon Snack', time: '13:30', days: 'Daily', spec: 'H1: 1', on: true },
-        { id: 's3', dev: 'YumShare Dual-Hopper 2', name: 'Evening Dinner', time: '19:00', days: 'Daily', spec: 'H1: 1 · H2: 1', on: true },
-        { id: 's4', dev: 'PuroBot Max Pro 2', name: 'Do Not Disturb', time: '23:30 – 06:30', days: 'Nightly', spec: 'Auto-clean paused', on: true },
-        { id: 's5', dev: 'PuroBot Max Pro 2', name: 'Scheduled Deodorize', time: '09:00', days: 'Mon · Wed · Fri', spec: 'N60 Spray', on: false },
-      ],
+    // Mock clock: "today, 23:20" advancing in real time, so event positions on the
+    // 24h axis and every "N ago" are derived from one source instead of typed in.
+    const T0 = Date.now();
+    const BASE = (() => { const d = new Date(); d.setHours(23, 20, 0, 0); return d.getTime(); })();
+    const mockNow = () => BASE + (Date.now() - T0);
+    const pad = (n) => String(n).padStart(2, '0');
+    const hms = (ms) => { const d = new Date(ms); return `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`; };
+    const minsOf = (t) => { const [h, m] = t.split(':').map(Number); return h * 60 + m; };
+    const mss = (s) => `${Math.floor(s / 60)}:${pad(Math.floor(s % 60))}`;
+    const ago = (ms) => {
+      const s = Math.max(0, Math.round(ms / 1000));
+      if (s < 60) return `${s}s ago`;
+      if (s < 3600) return `${Math.round(s / 60)}m ago`;
+      return `${Math.floor(s / 3600)}h ${pad(Math.round((s % 3600) / 60))}m ago`;
     };
+    const dur = (s) => (s >= 3600 ? `${Math.floor(s / 3600)}h ${pad(Math.floor((s % 3600) / 60))}m` : s >= 60 ? `${Math.floor(s / 60)}m ${pad(s % 60)}s` : `${s}s`);
 
+    // ---------------------------------------------------------------- data
+    const DEVICES = {
+      t5: { id: 't5', key: '1', name: 'PuroBot Max Pro 2', short: 'PuroBot', kind: 'Litter box', room: 'Hallway', aspect: 'a11', res: '1056×1056', fw: '943' },
+      d4sh: { id: 'd4sh', key: '2', name: 'YumShare Dual-Hopper 2', short: 'YumShare', kind: 'Feeder', room: 'Kitchen', aspect: 'a169', res: '1280×720', fw: '867' },
+      w7h: { id: 'w7h', key: '3', name: 'EverSweet Ultra AI', short: 'EverSweet', kind: 'Fountain', room: 'Living Room', aspect: 'a169', res: '1280×720', fw: '456' },
+    };
+    const ORDER = ['t5', 'd4sh', 'w7h'];
     const FLOW_MODES = [
       { id: 'do_not_flow', label: 'Do Not Flow' },
       { id: 'motion_activated', label: 'Motion' },
       { id: 'intermittent', label: 'Intermittent' },
       { id: 'continuous', label: 'Continuous' },
     ];
+    const flowLabel = (id) => FLOW_MODES.find((m) => m.id === id).label;
+    // Every physical actuation goes through the same confirm -> queue path (§3.3).
+    // `motor` marks what the API's cat-inside lock covers (MOTOR_LITTER_ACTIONS in
+    // web/api/v1.py). The others still warn when a cat is inside but are not locked.
+    const ACTIONS = {
+      t5: [
+        { id: 'clean', label: 'Clean', motor: true, title: 'Start a cleaning cycle?', body: 'The drum rotates for about two minutes.', go: 'Start cleaning' },
+        { id: 'level', label: 'Level', motor: true, title: 'Level the litter?', body: 'The drum rocks briefly to even out the litter.', go: 'Level litter' },
+        { id: 'deodorize', label: 'Deodorize', title: 'Spray N60 deodorizer?', body: 'Runs one spray cycle.', go: 'Deodorize' },
+        { id: 'light', label: 'Light', title: 'Toggle the box light?', body: 'Switches the interior light.', go: 'Toggle light' },
+        { id: 'pause', label: 'Pause', title: 'Pause the current cycle?', body: 'Stops the drum where it is.', go: 'Pause' },
+        { id: 'resume', label: 'Resume', title: 'Resume the paused cycle?', body: 'The drum continues from where it stopped.', go: 'Resume' },
+        { id: 'reset', label: 'Reset', title: 'Reset the drum position?', body: 'Returns the drum to its home position.', go: 'Reset' },
+      ],
+      w7h: [
+        { id: 'flush', label: 'Flush', title: 'Flush the fountain?', body: 'Drains the bowl into the waste tank.', go: 'Flush' },
+        { id: 'refill', label: 'Refill', title: 'Refill the bowl?', body: 'Pumps fresh water from the clean tank.', go: 'Refill' },
+        { id: 'water_change', label: 'Water Change', title: 'Run a full water change?', body: 'Flushes, then refills from the clean tank.', go: 'Change water' },
+        { id: 'pause', label: 'Pause', title: 'Pause the fountain?', body: 'Stops the pump until resumed.', go: 'Pause' },
+        { id: 'resume', label: 'Resume', title: 'Resume the fountain?', body: 'Returns to the selected flow mode.', go: 'Resume' },
+      ],
+    };
+    const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+    const ALL = [0, 1, 2, 3, 4, 5, 6];
+    const SCHED_TYPES = {
+      t5: [['clean', 'Clean'], ['deodorize', 'Deodorize'], ['dnd', 'Do Not Disturb']],
+      d4sh: [['meal', 'Meal']],
+      w7h: [['flush', 'Flush'], ['refill', 'Refill'], ['water_change', 'Water change'], ...FLOW_MODES.map((m) => ['flow:' + m.id, 'Flow: ' + m.label])],
+    };
 
-    const DEVICES = {
-      t5: {
-        id: 't5', key: '1', name: 'PuroBot Max Pro 2', short: 'PuroBot', room: 'Hallway',
-        aspect: '1:1', res: '1056×1056', fw: 'FW 943', rssi: '-60 dBm', lastEvent: '18m ago',
-        metrics: [
-          { k: 'Litter', v: '2.5 kg' },
-          { k: 'Waste Bin', v: 'OK' },
-          { k: 'N60 Spray', v: '30d' },
-        ],
+    let uid = 0;
+    const S = {
+      route: { view: 'cameras', dev: null },
+      gate: false,
+      focusCam: null,
+      // Per-camera stream state (§2 "per-camera Live MSE / Pause", §3.1).
+      // mode: snapshot (never started) | connecting | live | paused
+      cams: {
+        t5: { mode: 'snapshot', muted: true, snapAt: BASE - 18 * 60e3, available: true, online: true },
+        d4sh: { mode: 'snapshot', muted: true, snapAt: BASE - 4 * 3600e3, available: true, online: true },
+        w7h: { mode: 'snapshot', muted: true, snapAt: BASE - 2 * 60e3, available: true, online: true },
       },
-      d4sh: {
-        id: 'd4sh', key: '2', name: 'YumShare Dual-Hopper 2', short: 'YumShare', room: 'Kitchen',
-        aspect: '16:9', res: '1280×720', fw: 'FW 867', rssi: '-61 dBm', lastEvent: '4h ago',
-        metrics: [
-          { k: 'Hopper 1', v: 'OK' },
-          { k: 'Hopper 2', v: 'OK' },
-          { k: 'Bowl Index', v: '13' },
+      catInside: false,
+      catSince: 0,
+      dev: { t5: { light: false, paused: false }, d4sh: {}, w7h: { paused: false, flow: 'motion_activated', pump: 'Idle' } },
+      pending: {}, // per device: { label, at, timer }
+      feedLog: [{ at: Date.now() - (3600 + 48 * 60) * 1000, n: 2 }], // counted at SUBMIT, like the API
+      feedMax: 8,
+      feedPerCall: 3,
+      feed: { h1: 1, h2: 1, when: 'now', at: '07:30' },
+      deferred: [],
+      popover: null,
+      dialog: null,
+      returnFocus: null,
+      filterDev: 'all',
+      filterPet: 'all',
+      clip: null, // { id, pos, playing }
+      petWindow: 7,
+      toast: null,
+      proto: { open: false, fast: false, transport: 'http' },
+      log: [
+        { id: 'e1', dev: 'w7h', pet: 'Pebble', title: 'Drinking visit', time: '23:04', dur: 24, meta: 'Local MP4', waste: 0, clip: true },
+        { id: 'e2', dev: 't5', pet: 'Pebble', title: 'Litter visit · auto-cleaned', time: '22:42', dur: 78, meta: '4.62 kg · 2 waste photos', waste: 2, clip: true },
+        { id: 'e3', dev: 'd4sh', pet: 'Bongo', title: 'Evening meal (H1 + H2)', time: '19:00', dur: 125, meta: '2 portions', waste: 0, clip: true },
+        { id: 'e4', dev: 't5', pet: 'Bongo', title: 'Litter visit · auto-cleaned', time: '16:19', dur: 52, meta: '3.94 kg · 1 waste photo', waste: 1, clip: true },
+        { id: 'e5', dev: 'w7h', pet: 'Bongo', title: 'Drinking visit', time: '13:55', dur: 19, meta: 'Local MP4', waste: 0, clip: true },
+        { id: 'e6', dev: 'd4sh', pet: 'Pebble', title: 'Afternoon snack (H1)', time: '13:30', dur: 70, meta: '1 portion', waste: 0, clip: true },
+        { id: 'e7', dev: 't5', pet: 'Pebble', title: 'Litter visit · auto-cleaned', time: '07:26', dur: 64, meta: '4.60 kg · 1 waste photo', waste: 1, clip: true },
+        { id: 'e8', dev: 't5', pet: 'Bongo', title: 'Litter visit', time: '07:11', dur: 41, meta: '3.95 kg', waste: 0, clip: true },
+        { id: 'e9', dev: 'd4sh', pet: 'Bongo', title: 'Breakfast (H1 + H2)', time: '07:00', dur: 96, meta: '2 portions', waste: 0, clip: true },
+      ],
+      schedules: {
+        t5: [
+          { id: 's1', name: 'Do Not Disturb', type: 'dnd', time: '23:30', end: '06:30', days: ALL, on: true },
+          { id: 's2', name: 'Morning deodorize', type: 'deodorize', time: '09:00', days: [0, 2, 4], on: false },
         ],
+        d4sh: [
+          { id: 's3', name: 'Breakfast', type: 'meal', time: '07:00', days: ALL, h1: 1, h2: 1, on: true },
+          { id: 's4', name: 'Afternoon snack', type: 'meal', time: '13:30', days: ALL, h1: 1, h2: 0, on: true },
+          { id: 's5', name: 'Dinner', type: 'meal', time: '19:00', days: ALL, h1: 1, h2: 1, on: true },
+        ],
+        w7h: [{ id: 's6', name: 'Nightly water change', type: 'water_change', time: '03:00', days: ALL, on: true }],
       },
-      w7h: {
-        id: 'w7h', key: '3', name: 'EverSweet Ultra AI', short: 'EverSweet', room: 'Living Room',
-        aspect: '16:9', res: '1280×720', fw: 'FW 456', rssi: '-75 dBm', lastEvent: '2m ago',
-        metrics: [
-          { k: 'Clean Tank', v: 'OK' },
-          { k: 'Tray', v: 'Full' },
-          { k: 'Last Drink', v: '23:04' },
-        ],
+      pets: [
+        { id: 'p1', name: 'Pebble', faces: [null, null, null], seed: 7, base: 4.55, drift: 0.002 },
+        { id: 'p2', name: 'Bongo', faces: [null, null], seed: 23, base: 3.95, drift: 0 },
+      ],
+    };
+
+    // ---------------------------------------------------------------- routing
+    const hashFor = (r) => (r.view === 'device' ? `#/devices/${r.dev}` : `#/${r.view}`);
+    function parseHash() {
+      const m = location.hash.match(/^#\/devices\/(\w+)$/);
+      if (m && DEVICES[m[1]]) return { view: 'device', dev: m[1] };
+      return { view: location.hash === '#/pets' ? 'pets' : 'cameras', dev: null };
+    }
+    function nav(view, dev = null) {
+      S.route = { view, dev };
+      S.popover = null;
+      S.dialog = null;
+      S.clip = null;
+      if (location.hash !== hashFor(S.route)) history.pushState(null, '', hashFor(S.route));
+      render();
+      const m = $('#main');
+      if (m) m.scrollTop = 0;
+    }
+
+    // ---------------------------------------------------------------- state machines
+    function toast(kind, msg) {
+      clearTimeout(S.toastTimer);
+      S.toast = { kind, msg };
+      S.toastTimer = setTimeout(() => { S.toast = null; renderFloat(); }, 4200);
+      renderFloat();
+    }
+    function addLog(dev, title, meta) {
+      const d = new Date(mockNow());
+      S.log.unshift({ id: 'c' + ++uid, dev, pet: null, title, time: `${pad(d.getHours())}:${pad(d.getMinutes())}`, dur: 0, meta, waste: 0, clip: false });
+    }
+    const camState = (id) => { const c = S.cams[id]; return !c.online ? 'offline' : !c.available && c.mode !== 'paused' ? 'unavailable' : c.mode; };
+    const liveCount = () => ORDER.filter((id) => ['live', 'connecting'].includes(camState(id))).length;
+
+    // EVERY path into live goes through `connecting` for go2rtc's ~6s cooldown, with
+    // the last snapshot kept on screen underneath (§3.1).
+    function startLive(id) {
+      const c = S.cams[id];
+      if (!c.online) return toast('err', `${DEVICES[id].short} is offline. Showing its last snapshot.`);
+      if (!c.available) return toast('err', `${DEVICES[id].short} has no live stream (camera not patched). Its latest clip is available.`);
+      if (c.mode === 'live' || c.mode === 'connecting') return;
+      c.mode = 'connecting';
+      c.connectAt = Date.now();
+      clearTimeout(c.timer);
+      c.timer = setTimeout(() => { if (c.mode === 'connecting') { c.mode = 'live'; render(); } }, 6000);
+      render();
+    }
+    function pauseLive(id) {
+      const c = S.cams[id];
+      if (c.mode !== 'live' && c.mode !== 'connecting') return;
+      clearTimeout(c.timer);
+      c.mode = 'paused';
+      c.snapAt = mockNow();
+      render();
+    }
+
+    function capStatus() {
+      const now = Date.now();
+      S.feedLog = S.feedLog.filter((e) => now - e.at < 6 * 3600e3);
+      const used = S.feedLog.reduce((a, e) => a + e.n, 0);
+      const oldest = S.feedLog.length ? Math.min(...S.feedLog.map((e) => e.at)) : 0;
+      return { used, max: S.feedMax, remaining: Math.max(0, S.feedMax - used), resetIn: used ? Math.max(0, Math.ceil((oldest + 6 * 3600e3 - now) / 1000)) : 0 };
+    }
+
+    // One pending slot PER DEVICE, consulted by every entry point (buttons, popovers,
+    // ⌘K). The API only tells us "queued"; the pickup is reported when the device's
+    // next heartbeat drains the queue, which is 0-15s away and not known in advance,
+    // so the UI shows elapsed waiting time rather than a countdown it cannot keep.
+    function enqueue(dev, label, apply) {
+      if (S.pending[dev]) { toast('err', `${DEVICES[dev].short} already has “${S.pending[dev].label}” queued. Wait for its heartbeat.`); return false; }
+      S.popover = null;
+      if (S.proto.transport === 'mqtt') {
+        if (apply) apply();
+        toast('ok', `Sent to ${DEVICES[dev].short} over MQTT: ${label}`);
+        render();
+        return true;
+      }
+      const wait = S.proto.fast ? 2500 : 2000 + Math.random() * 13000;
+      S.pending[dev] = {
+        label,
+        at: Date.now(),
+        timer: setTimeout(() => {
+          delete S.pending[dev];
+          if (apply) apply();
+          toast('ok', `${DEVICES[dev].short} picked up “${label}” on its heartbeat`);
+          render();
+        }, wait),
+      };
+      toast('warn', `Queued “${label}” for ${DEVICES[dev].short} · next heartbeat ~15s`);
+      render();
+      return true;
+    }
+    function applyAction(dev, a, override) {
+      const st = S.dev[dev];
+      if (a.id === 'light') st.light = !st.light;
+      if (a.id === 'pause') st.paused = true;
+      if (a.id === 'resume') st.paused = false;
+      addLog(dev, override ? `${a.label} · cat-inside lock overridden` : `${a.label} (manual)`, override ? 'Override by you' : 'From the portal');
+    }
+
+    // ---------------------------------------------------------------- camera art (placeholder pictures)
+    function cameraArt(id) {
+      const g = 'g' + ++uid;
+      const defs = `<defs><radialGradient id="${g}" cx="50%" cy="38%" r="66%"><stop offset="0%" stop-color="#27292e"/><stop offset="100%" stop-color="#0b0c0e"/></radialGradient></defs>`;
+      if (id === 't5') {
+        return `<svg viewBox="0 0 240 240" preserveAspectRatio="xMidYMid meet" aria-hidden="true">${defs}
+          <rect width="240" height="240" fill="url(#${g})"/><rect y="180" width="240" height="60" fill="#131518"/>
+          <ellipse cx="120" cy="200" rx="74" ry="13" fill="rgba(0,0,0,.55)"/>
+          <rect x="44" y="42" width="152" height="152" rx="56" fill="#d4d7de" fill-opacity=".09" stroke="rgba(255,255,255,.18)" stroke-width="1.2"/>
+          <circle cx="120" cy="116" r="52" fill="#08090b" stroke="rgba(255,255,255,.16)" stroke-width="1.2"/>
+          <path d="M76 138q44-11 88 0-10 19-44 23-34-4-44-23Z" fill="#8b909a" fill-opacity=".28"/>
+          ${S.catInside ? '<path d="M98 144c0-26 8-42 18-46l-2-14 10 9h8l8-9-1 15c9 7 11 25 7 45Z" fill="#c7cbd4" fill-opacity=".6"/><circle cx="116" cy="108" r="2.2" fill="#08090a"/><circle cx="128" cy="108" r="2.2" fill="#08090a"/>' : ''}
+        </svg>`;
+      }
+      if (id === 'd4sh') {
+        return `<svg viewBox="0 0 320 180" preserveAspectRatio="xMidYMid meet" aria-hidden="true">${defs}
+          <rect width="320" height="180" fill="url(#${g})"/><rect y="128" width="320" height="52" fill="#131518"/>
+          <ellipse cx="152" cy="148" rx="78" ry="13" fill="rgba(0,0,0,.55)"/>
+          <rect x="104" y="42" width="94" height="86" rx="12" fill="#d4d7de" fill-opacity=".09" stroke="rgba(255,255,255,.16)" stroke-width="1.2"/>
+          <path d="M151 46v70" stroke="rgba(255,255,255,.12)"/>
+          <rect x="113" y="56" width="30" height="36" rx="4" fill="#a1a7b3" fill-opacity=".18"/><rect x="159" y="56" width="30" height="36" rx="4" fill="#a1a7b3" fill-opacity=".14"/>
+          <ellipse cx="131" cy="142" rx="23" ry="8" fill="#d4d7de" fill-opacity=".14" stroke="rgba(255,255,255,.16)"/><ellipse cx="174" cy="142" rx="23" ry="8" fill="#d4d7de" fill-opacity=".14" stroke="rgba(255,255,255,.16)"/>
+          <path d="M218 146c0-23 8-35 16-37l-2-11 8 6h6l6-6-1 12c8 4 11 20 9 36Z" fill="#c7cbd4" fill-opacity=".38"/>
+        </svg>`;
+      }
+      return `<svg viewBox="0 0 320 180" preserveAspectRatio="xMidYMid meet" aria-hidden="true">${defs}
+        <rect width="320" height="180" fill="url(#${g})"/><rect y="128" width="320" height="52" fill="#121518"/>
+        <ellipse cx="150" cy="148" rx="74" ry="14" fill="rgba(0,0,0,.55)"/>
+        <rect x="94" y="80" width="112" height="60" rx="14" fill="#d4d7de" fill-opacity=".09" stroke="rgba(255,255,255,.18)" stroke-width="1.2"/>
+        <ellipse cx="150" cy="89" rx="46" ry="11" fill="#a1a7b3" fill-opacity=".12" stroke="rgba(255,255,255,.24)"/>
+        <path d="M144 88q6-13 12 0" fill="none" stroke="#e5e7eb" stroke-opacity=".6" stroke-width="1.6" stroke-linecap="round"/>
+        <path d="M198 142c2-23 10-35 20-39l-1-11 8 8h7l6-8v12c8 6 10 22 6 40Z" fill="#c7cbd4" fill-opacity=".42"/>
+      </svg>`;
+    }
+
+    // ---------------------------------------------------------------- components
+    const pendingChip = (dev) => (S.pending[dev] ? `<span class="chip warn" role="status"><span class="dot warn pulse"></span><span class="trunc">Queued (next heartbeat ~15s) · ${esc(S.pending[dev].label)} · <span class="mono" data-live="wait" data-arg="${dev}"></span></span></span>` : '');
+
+    function camTile(id, variant) {
+      const d = DEVICES[id], c = S.cams[id], st = camState(id);
+      const still = st !== 'live';
+      const snap = `<span data-live="ago" data-arg="${c.snapAt}"></span>`;
+      const pill = {
+        live: `<span class="hud glass"><span class="dot ok pulse"></span>LIVE MSE</span>`,
+        connecting: `<span class="hud glass" role="status"><span class="dot pulse" style="background:var(--text)"></span>CONNECTING MSE… <span data-live="conn" data-arg="${id}"></span></span>`,
+        paused: `<span class="hud glass"><span class="dot"></span>PAUSED · ${hms(c.snapAt)}</span>`,
+        snapshot: `<span class="hud glass"><span class="dot"></span>SNAPSHOT · ${snap}</span>`,
+        unavailable: `<span class="hud glass"><span class="dot"></span>NO LIVE · SNAPSHOT ${snap}</span>`,
+        offline: `<span class="hud glass"><span class="dot err"></span>OFFLINE · SEEN ${snap}</span>`,
+      }[st];
+      const liveOn = st === 'live' || st === 'connecting';
+      const canLive = st !== 'offline' && st !== 'unavailable';
+      const focused = S.focusCam === id;
+      return `
+        <section class="cam ${focused ? 'is-focus' : ''}" aria-label="${d.short} camera">
+          <div class="well ${variant === 'device' && d.aspect === 'a11' ? 'sq' : ''}">
+            <div class="feed ${d.aspect} ${still ? 'still' : ''}">
+              ${cameraArt(id)}
+              <span class="osd">${still ? hms(c.snapAt) : `<span data-live="clock"></span>`}</span>
+            </div>
+            <div class="hud-bar">${pill}<span class="hud glass res">${d.res}</span></div>
+            ${st === 'unavailable' || st === 'offline' ? `<div class="well-center"><button type="button" class="hud glass" data-act="latest-clip" data-arg="${id}">${ic('play', 12)}Play latest clip</button></div>` : ''}
+          </div>
+          <div class="cam-foot">
+            <div class="row grow">
+              <span class="trunc" style="font-weight:500">${d.short}</span>
+              <span class="t3 trunc cam-meta">${d.room}</span>
+            </div>
+            <div class="row">
+              <div class="seg" role="group" aria-label="${d.short} stream">
+                <button type="button" data-act="cam-live" data-arg="${id}" aria-pressed="${liveOn}" ${canLive ? '' : 'disabled'} title="${canLive ? 'Start live MSE (uses about 82% of this camera’s CPU)' : 'Live stream not available for this camera'}">Live MSE</button>
+                <button type="button" data-act="cam-pause" data-arg="${id}" aria-pressed="${!liveOn}" ${liveOn ? '' : 'disabled'}>Pause</button>
+              </div>
+              ${st === 'live' ? `<button type="button" class="btn ghost icon" data-act="cam-mute" data-arg="${id}" aria-label="${c.muted ? 'Unmute' : 'Mute'} ${d.short}">${ic(c.muted ? 'mute' : 'sound')}</button>` : ''}
+              ${variant === 'grid' ? `<button type="button" class="btn ghost icon" data-act="cam-focus" data-arg="${id}" aria-label="${focused ? 'Back to multi-feed' : 'Expand ' + d.short}" aria-pressed="${focused}">${ic(focused ? 'shrink' : 'expand')}</button>` : ''}
+            </div>
+          </div>
+        </section>`;
+    }
+
+    function sidebar() {
+      const r = S.route;
+      const online = ORDER.filter((id) => S.cams[id].online).length;
+      const item = (cur, act, arg, icon, label, kbd, extra = '') => `<button type="button" class="nav-item" data-act="${act}" data-arg="${arg}" ${cur ? 'aria-current="page"' : ''}>${icon}<span class="grow trunc">${label}</span>${extra}<span class="kbd" aria-hidden="true">${kbd}</span></button>`;
+      return `
+        <nav class="sidebar" aria-label="Primary">
+          <div class="row between ws">
+            <div class="row"><span class="ws-mark" aria-hidden="true">P</span><span style="font-weight:600">PetKit · local</span></div>
+            <span class="row t2 mono" title="${online} of 3 devices online · WebSocket connected" style="gap:5px;font-size:11px">${online}/3<span class="dot ${online === 3 ? 'ok' : 'warn'}"></span><span class="sr">devices online, WebSocket connected</span></span>
+          </div>
+          <button type="button" class="btn" style="justify-content:space-between;padding:6px 8px" data-act="cmdk">
+            <span class="row t2">${ic('search', 13)}Quick action…</span><span class="kbd" aria-hidden="true">⌘K</span>
+          </button>
+          <div>
+            ${item(r.view === 'cameras', 'nav', 'cameras', ic('video'), 'Cameras', 'C')}
+            ${item(r.view === 'pets', 'nav', 'pets', ic('heart'), 'Pets', 'P')}
+          </div>
+          <div>
+            <div class="nav-label">Devices</div>
+            ${ORDER.map((id) => {
+              const dot = !S.cams[id].online ? 'err' : S.pending[id] || (id === 't5' && S.catInside) ? 'warn' : 'ok';
+              const why = !S.cams[id].online ? 'offline' : S.pending[id] ? 'command queued' : id === 't5' && S.catInside ? 'cat inside' : 'online';
+              return item(r.view === 'device' && r.dev === id, 'nav-dev', id, `<span class="dot ${dot}" style="margin:0 4px"></span><span class="sr">${why}</span>`, DEVICES[id].short, DEVICES[id].key);
+            }).join('')}
+          </div>
+          <div style="margin-top:auto">
+            <div class="row t3" style="padding:6px 8px;font-size:11px"><span class="dot ok"></span><span class="mono">${S.proto.transport === 'mqtt' ? 'MQTT' : 'HTTP heartbeat ~15s'}</span></div>
+            <a class="nav-item" href="/admin" data-act="admin">${ic('out')}<span class="grow">Admin Console (/admin) ↗</span></a>
+            <button type="button" class="nav-item" data-act="signout">${ic('exit')}<span class="grow">Sign out</span></button>
+          </div>
+        </nav>`;
+    }
+
+    // ---- activity: scrubber, timeline rows, inline clip player
+    const visibleEvents = (devOnly) => S.log.filter((e) => (devOnly ? e.dev === devOnly : S.filterDev === 'all' || e.dev === S.filterDev) && (devOnly || S.filterPet === 'all' || e.pet === S.filterPet));
+
+    function scrubber() {
+      const nowPct = Math.min(100, ((new Date(mockNow()).getHours() * 60 + new Date(mockNow()).getMinutes()) / 1440) * 100);
+      const lanes = ORDER.map((id) => {
+        const evs = S.log.filter((e) => e.dev === id && e.clip && (S.filterPet === 'all' || e.pet === S.filterPet)).map((e) => ({ e, pos: (minsOf(e.time) / 1440) * 100 })).sort((a, b) => a.pos - b.pos);
+        // Zero overlapping markers: anything closer than 1.8% of the day (~26 min)
+        // collapses into one counted marker instead of stacking.
+        const groups = [];
+        for (const m of evs) {
+          const g = groups[groups.length - 1];
+          if (g && m.pos - g.items[g.items.length - 1].pos < 1.8) g.items.push(m);
+          else groups.push({ items: [m] });
+        }
+        const marks = groups.map((g) => {
+          const pos = g.items.reduce((a, m) => a + m.pos, 0) / g.items.length;
+          const first = g.items[g.items.length - 1].e;
+          const label = g.items.length > 1 ? `${g.items.length} events, ${g.items[0].e.time} to ${first.time}, ${DEVICES[id].short}` : `${first.time} ${first.title}${first.pet ? ', ' + first.pet : ''}`;
+          const on = S.clip && g.items.some((m) => m.e.id === S.clip.id);
+          return `<button type="button" class="mark ${g.items.length > 1 ? 'multi' : ''}" style="left:${pos.toFixed(2)}%" data-act="clip" data-arg="${first.id}" aria-pressed="${!!on}" aria-label="${esc(label)}" title="${esc(label)}"><i>${g.items.length > 1 ? g.items.length : ''}</i></button>`;
+        }).join('');
+        return `<div class="lane ${S.filterDev !== 'all' && S.filterDev !== id ? 'dim' : ''}"><span class="t2 trunc" style="font-size:12px">${DEVICES[id].short}</span><div class="track">${marks}<span class="now-line" style="left:${nowPct.toFixed(2)}%" aria-hidden="true"></span></div></div>`;
+      }).join('');
+      return `<div class="panel-body" style="display:flex;flex-direction:column;gap:4px">${lanes}
+        <div class="axis" aria-hidden="true">${['00:00', '06:00', '12:00', '18:00', '24:00'].map((t, i) => `<span style="left:${i * 25}%">${t}</span>`).join('')}</div></div>`;
+    }
+
+    function eventRows(evs, empty) {
+      if (!evs.length) return `<div class="panel-body t3">${empty}</div>`;
+      return `<div class="rows">${evs.map((e) => {
+        const open = S.clip && S.clip.id === e.id;
+        const cells = `<span class="mono t2">${e.time}</span><span class="t2 trunc">${DEVICES[e.dev].short}</span>
+          <span class="trunc">${esc(e.title)}${e.pet ? ` <span class="t2">· ${esc(e.pet)}</span>` : ''}</span>
+          <span class="mono t3 trunc">${e.clip ? mss(e.dur) + ' · ' : ''}${esc(e.meta)}</span>`;
+        if (!e.clip) return `<div class="ev">${cells}</div>`;
+        return `<div><button type="button" class="ev" data-act="clip" data-arg="${e.id}" aria-expanded="${!!open}">${cells}</button>${open ? player(e) : ''}</div>`;
+      }).join('')}</div>`;
+    }
+    function player(e) {
+      const d = DEVICES[e.dev];
+      return `<div class="player">
+        <div class="well" style="border-radius:var(--r)"><div class="feed ${d.aspect}">${cameraArt(e.dev)}<span class="osd">${e.time}</span></div></div>
+        <div style="display:flex;flex-direction:column;gap:8px;min-width:0">
+          <div class="row">
+            <button type="button" class="btn icon" data-act="clip-play" aria-label="${S.clip.playing ? 'Pause clip' : 'Play clip'}">${ic(S.clip.playing ? 'pause' : 'play', 12)}</button>
+            <input type="range" min="0" max="${e.dur}" step="1" value="${Math.floor(S.clip.pos)}" data-fid="clip-range" data-input="clip-seek" aria-label="Seek in clip">
+            <span class="mono t2" style="white-space:nowrap"><span data-live="clip-pos">${mss(S.clip.pos)}</span> / ${mss(e.dur)}</span>
+          </div>
+          <div class="row between wrap">
+            <span class="t3">Local MP4 · seeks with HTTP Range</span>
+            <span class="row">
+              ${e.waste ? `<button type="button" class="btn" data-act="waste" data-arg="${e.id}">${ic('image', 12)}Waste photos (${e.waste})</button>` : ''}
+              <button type="button" class="btn ghost" data-act="clip-close">Close</button>
+            </span>
+          </div>
+        </div></div>`;
+    }
+
+    // ---- views
+    function camerasView() {
+      const n = liveCount();
+      const pets = ['all', ...S.pets.map((p) => p.name)];
+      return `<div class="page">
+        <header class="page-head row between wrap">
+          <div><h1>Cameras</h1><p class="t2">${n ? `${n} live stream${n > 1 ? 's' : ''}` : 'No live streams'} · each live stream uses about 82% of that camera’s CPU, so nothing goes live until you start it.</p></div>
+          ${S.focusCam ? `<button type="button" class="btn" data-act="cam-focus" data-arg="${S.focusCam}">${ic('shrink', 12)}Back to multi-feed</button>` : ''}
+        </header>
+        <div class="cam-grid ${S.focusCam ? 'focused' : ''}">${(S.focusCam ? [S.focusCam, ...ORDER.filter((i) => i !== S.focusCam)] : ORDER).map((id) => camTile(id, 'grid')).join('')}</div>
+        <section class="panel" aria-label="Activity">
+          <div class="panel-head wrap">
+            <h2>Activity · today</h2>
+            <div class="row wrap">
+              <div class="seg" role="group" aria-label="Filter by device">
+                ${['all', ...ORDER].map((id) => `<button type="button" data-act="filter-dev" data-arg="${id}" aria-pressed="${S.filterDev === id}">${id === 'all' ? 'All' : DEVICES[id].short}</button>`).join('')}
+              </div>
+              <div class="seg" role="group" aria-label="Filter by pet">
+                ${pets.map((p) => `<button type="button" data-act="filter-pet" data-arg="${esc(p)}" aria-pressed="${S.filterPet === p}">${p === 'all' ? 'All pets' : esc(p)}</button>`).join('')}
+              </div>
+            </div>
+          </div>
+          ${scrubber()}
+          <div style="border-top:1px solid var(--border)">${eventRows(visibleEvents(), 'Nothing matches these filters today.')}</div>
+        </section>
+      </div>`;
+    }
+
+    function teleRows(dev) {
+      const st = S.dev[dev];
+      if (dev === 't5') {
+        return [
+          ['Litter Weight', '2.5 kg'], ['Waste Bin', 'OK'],
+          ['Cat Inside', S.catInside ? `<span style="color:var(--warn)">Yes · <span data-live="catage"></span></span>` : 'No'],
+          ['N60 Spray', '30 d left'], ['Wi-Fi RSSI', '-60 dBm'], ['Uptime', '6d 04h'],
+        ];
+      }
+      if (dev === 'd4sh') return [['Hopper 1', 'OK'], ['Hopper 2', 'OK'], ['Bowl Surplus Index', '13 <span class="t3">(unitless)</span>'], ['DC Voltage', '5.02 V'], ['Wi-Fi RSSI', '-61 dBm'], ['Last Meal', '19:00']];
+      return [['Clean Tank', 'OK'], ['Waste Tank', 'OK'], ['Tray Full', '<span style="color:var(--warn)">Yes</span>'], ['Pump', st.paused ? 'Paused' : st.pump], ['Last Drink', '23:04'], ['Wi-Fi RSSI', '-75 dBm']];
+    }
+
+    function controls(dev) {
+      const busy = !!S.pending[dev] || !S.cams[dev].online;
+      const offline = !S.cams[dev].online ? `<div class="banner err">${ic('alert')}<span>${DEVICES[dev].short} is offline. Commands are disabled until it reports again.</span></div>` : '';
+      const actionBtns = (list) => list.map((a) => {
+        const locked = dev === 't5' && a.motor && S.catInside;
+        return `<button type="button" class="btn ${locked ? 'locked' : ''}" data-act="action" data-arg="${dev}:${a.id}" ${busy ? 'disabled' : ''} aria-haspopup="dialog">${locked ? ic('lock', 12) : ''}${a.label}${locked ? '<span class="sr"> (locked, cat inside)</span>' : ''}</button>`;
+      }).join('');
+      let body = '';
+      if (dev === 't5') {
+        body = `${S.catInside ? `<div class="banner" role="status">${ic('alert')}<span>Cat inside, reported <span data-live="catage"></span>. Clean and Level are locked. If the detection is wrong you can override from either button.</span></div>` : ''}
+          <div class="row wrap">${actionBtns(ACTIONS.t5)}</div>
+          <p class="t3">Light is ${S.dev.t5.light ? 'on' : 'off'}${S.dev.t5.paused ? ' · cycle paused' : ''}.</p>`;
+      } else if (dev === 'd4sh') {
+        const cap = capStatus();
+        const capped = cap.remaining === 0;
+        body = `<div style="display:flex;flex-direction:column;gap:6px">
+            <div class="row between"><span class="t2">Rolling 6h safety cap</span><span class="mono" ${capped ? 'style="color:var(--warn)"' : ''}>${cap.used}/${cap.max}</span></div>
+            <div class="meter ${capped ? 'capped' : ''}" role="meter" aria-valuemin="0" aria-valuemax="${cap.max}" aria-valuenow="${cap.used}" aria-label="Portions dispensed in the last 6 hours"><i style="width:${(cap.used / cap.max) * 100}%"></i></div>
+            <p class="t3 mono">${cap.used ? `${capped ? 'Cap reached · ' : ''}oldest portions drop off in <span data-live="capreset"></span>` : 'No portions in the last 6h'}</p>
+          </div>
+          <div class="row wrap">
+            <button type="button" class="btn primary" data-act="feed-open" ${busy || capped ? 'disabled' : ''} aria-haspopup="dialog">Dispense…</button>
+            <span class="t3">H1 0–3 + H2 0–3, at most ${S.feedPerCall} portions per call</span>
+          </div>
+          ${S.deferred.length ? `<div><div class="t2" style="margin-bottom:4px">Deferred one-off feeds</div><div class="rows">${S.deferred.map((f) => `<div class="row between" style="padding:6px 0"><span><span class="mono">${f.at}</span> <span class="t2">· H1 ${f.h1} · H2 ${f.h2} · counts against the cap when it runs</span></span><button type="button" class="btn ghost icon" data-act="deferred-del" data-arg="${f.id}" aria-label="Cancel deferred feed at ${f.at}">${ic('x', 12)}</button></div>`).join('')}</div></div>` : ''}`;
+      } else {
+        body = `<div style="display:flex;flex-direction:column;gap:6px">
+            <span class="t2" id="flow-label">Flow mode</span>
+            <div class="seg" role="radiogroup" aria-labelledby="flow-label" style="align-self:flex-start">
+              ${FLOW_MODES.map((m) => `<button type="button" role="radio" aria-checked="${S.dev.w7h.flow === m.id}" data-act="flow" data-arg="${m.id}" ${busy ? 'disabled' : ''}>${m.label}</button>`).join('')}
+            </div>
+          </div>
+          <div class="row wrap">${actionBtns(ACTIONS.w7h)}</div>`;
+      }
+      return `<section class="panel" aria-label="Controls"><div class="panel-head"><h2>Controls</h2>${pendingChip(dev)}</div>
+        <div class="panel-body" style="display:flex;flex-direction:column;gap:12px">${offline}${body}</div></section>`;
+    }
+
+    const dayText = (days) => (days.length === 7 ? 'Daily' : days.length ? days.map((i) => DAYS[i]).join(' · ') : 'Never');
+    function schedSpec(dev, s) {
+      if (s.type === 'meal') return `H1 ${s.h1} · H2 ${s.h2}`;
+      if (s.type === 'dnd') return `Auto-clean paused until ${s.end}`;
+      return (SCHED_TYPES[dev].find((t) => t[0] === s.type) || ['', s.type])[1];
+    }
+    function schedulePanel(dev) {
+      const list = S.schedules[dev].slice().sort((a, b) => a.time.localeCompare(b.time));
+      return `<section class="panel" aria-label="Schedule"><div class="panel-head"><h2>Schedule</h2><button type="button" class="btn" data-act="sched-edit" data-arg="${dev}:new">${ic('plus', 12)}Add</button></div>
+        ${list.length ? `<div class="rows">${list.map((s) => `<div class="row" style="padding:8px 14px">
+            <span class="mono" style="width:44px">${s.time}</span>
+            <div class="grow"><div class="trunc">${esc(s.name)}</div><div class="t3 trunc">${dayText(s.days)} · ${esc(schedSpec(dev, s))}${s.sync ? ' · <span style="color:var(--warn)">syncs on next heartbeat</span>' : ''}</div></div>
+            <button type="button" class="switch" role="switch" aria-checked="${s.on}" data-act="sched-toggle" data-arg="${dev}:${s.id}" aria-label="${esc(s.name)} enabled"></button>
+            <button type="button" class="btn ghost icon" data-act="sched-edit" data-arg="${dev}:${s.id}" aria-label="Edit ${esc(s.name)}">${ic('edit', 13)}</button>
+            <button type="button" class="btn ghost icon" data-act="sched-del" data-arg="${dev}:${s.id}" aria-label="Delete ${esc(s.name)}">${ic('trash', 13)}</button>
+          </div>`).join('')}</div>` : `<div class="panel-body t3">No schedule yet.</div>`}
+      </section>`;
+    }
+
+    function deviceView(dev) {
+      const d = DEVICES[dev], online = S.cams[dev].online;
+      const histTitle = { t5: 'Visits and waste photos', d4sh: 'Feeding clips', w7h: 'Drinking clips' }[dev];
+      return `<div class="page">
+        <header class="page-head row between wrap">
+          <div><h1>${d.name}</h1><p class="t2 row" style="gap:6px"><span class="dot ${online ? 'ok' : 'err'}"></span>${online ? 'Online' : 'Offline'} · ${d.kind} · ${d.room} · <span class="mono">FW ${d.fw}</span></p></div>
+        </header>
+        <div class="cols">
+          <div class="stack">
+            ${camTile(dev, 'device')}
+            <section class="panel" aria-label="${histTitle}"><div class="panel-head"><h2>${histTitle} · today</h2></div>${eventRows(visibleEvents(dev), 'Nothing recorded today.')}</section>
+          </div>
+          <div class="stack">
+            <section class="panel" aria-label="Telemetry"><div class="panel-head"><h2>Telemetry</h2><span class="t3 mono">${online ? 'state report <span data-live="stateage"></span>' : 'no report · offline'}</span></div>
+              <dl class="tele">${teleRows(dev).map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl></section>
+            ${controls(dev)}
+            ${schedulePanel(dev)}
+          </div>
+        </div>
+      </div>`;
+    }
+
+    // ---- pets
+    function petSeries(p) {
+      let x = p.seed, w = p.base;
+      const weight = [], litter = [], meals = [], drinks = [];
+      const rnd = () => (x = (x * 9301 + 49297) % 233280) / 233280;
+      for (let i = 0; i < 30; i++) {
+        w += (rnd() - 0.5) * 0.06 + p.drift;
+        weight.push(+w.toFixed(2));
+        litter.push(2 + Math.floor(rnd() * 3));
+        meals.push(3 + Math.floor(rnd() * 2));
+        drinks.push(4 + Math.floor(rnd() * 4));
+      }
+      return { weight, litter, meals, drinks };
+    }
+    function sparkline(pts) {
+      const min = Math.min(...pts) - 0.03, max = Math.max(...pts) + 0.03, w = 320, h = 48;
+      const xy = pts.map((v, i) => [4 + (i / (pts.length - 1)) * (w - 8), h - 6 - ((v - min) / (max - min)) * (h - 12)]);
+      const [lx, ly] = xy[xy.length - 1];
+      return `<svg viewBox="0 0 ${w} ${h}" style="width:100%;height:48px;overflow:visible" role="img" aria-label="Weight trend, ${pts.length} days, from ${pts[0]} to ${pts[pts.length - 1]} kg">
+        <polyline points="${xy.map((p) => p.map((n) => n.toFixed(1)).join(',')).join(' ')}" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+        <circle cx="${lx.toFixed(1)}" cy="${ly.toFixed(1)}" r="2.5" fill="currentColor"/></svg>`;
+    }
+    function petsView() {
+      const n = S.petWindow, sum = (a) => a.reduce((x, y) => x + y, 0);
+      return `<div class="page">
+        <header class="page-head row between wrap">
+          <div><h1>Pets</h1><p class="t2">Health over the last ${n} days · recognition runs on the device, reference photos stay on this server.</p></div>
+          <div class="row wrap">
+            <div class="seg" role="group" aria-label="Time window">${[7, 14, 30].map((d) => `<button type="button" data-act="pet-window" data-arg="${d}" aria-pressed="${n === d}">${d}d</button>`).join('')}</div>
+            <button type="button" class="btn" data-act="pet-import" aria-haspopup="dialog">Import from PetKit</button>
+            <button type="button" class="btn primary" data-act="pet-edit" data-arg="new">${ic('plus', 12)}Add pet</button>
+          </div>
+        </header>
+        ${S.pets.length ? `<div class="pet-grid">${S.pets.map((p) => {
+          const s = petSeries(p), w = s.weight.slice(-n);
+          const st = [['Latest', w[w.length - 1]], ['Min', Math.min(...w)], ['Avg', sum(w) / w.length], ['Max', Math.max(...w)]];
+          return `<section class="panel" aria-label="${esc(p.name)}">
+            <div class="panel-head"><h2>${esc(p.name)}</h2><div class="row">
+              <button type="button" class="btn ghost icon" data-act="pet-edit" data-arg="${p.id}" aria-label="Edit ${esc(p.name)}">${ic('edit', 13)}</button>
+              <button type="button" class="btn ghost icon" data-act="pet-del" data-arg="${p.id}" aria-label="Delete ${esc(p.name)}">${ic('trash', 13)}</button></div></div>
+            <div class="panel-body" style="display:flex;flex-direction:column;gap:14px">
+              <div class="stat4">${st.map(([k, v]) => `<div><span>${k} weight</span><b class="mono" style="font-weight:500">${v.toFixed(2)} kg</b></div>`).join('')}</div>
+              <div class="t2">${sparkline(w)}</div>
+              <div class="stat3">${[['Litter visits', s.litter], ['Meals', s.meals], ['Drinks', s.drinks]].map(([k, a]) => `<div><b class="mono" style="font-weight:500;font-size:14px">${sum(a.slice(-n))}</b><span>${k} · ${n}d</span></div>`).join('')}</div>
+              <div class="row between wrap">
+                <div class="row" aria-label="${p.faces.length} reference photos">${p.faces.map((f, i) => `<span class="mug">${f ? `<img src="${f}" alt="Reference photo ${i + 1} of ${esc(p.name)}">` : i + 1}</span>`).join('')}</div>
+                <label class="btn">Upload JPEG<input type="file" accept="image/jpeg" class="sr" data-input="pet-face" data-arg="${p.id}" data-fid="face-${p.id}" aria-label="Upload a JPEG reference photo for ${esc(p.name)}"></label>
+              </div>
+            </div></section>`;
+        }).join('')}</div>` : `<div class="panel panel-body t2">No pets yet. Add one, or import them from your PetKit account.</div>`}
+      </div>`;
+    }
+
+    // ---- floating layer: popover, dialog, toast, prototype panel
+    const miniSnap = () => `<div class="well" style="width:96px;aspect-ratio:1/1;border-radius:var(--r);flex:none"><div class="feed a11 still">${cameraArt('t5')}<span class="osd">${hms(S.cams.t5.snapAt)}</span></div></div>`;
+    function popoverHTML() {
+      const p = S.popover;
+      if (!p) return '';
+      let inner = '';
+      const foot = (go, act, arg = '', disabled = false) => `<div class="row" style="justify-content:flex-end"><button type="button" class="btn ghost" data-act="pop-close">Cancel</button><button type="button" class="btn primary" data-act="${act}" data-arg="${arg}" data-autofocus ${disabled ? 'disabled' : ''}>${go}</button></div>`;
+      const hb = S.proto.transport === 'mqtt' ? 'Sent immediately over MQTT.' : 'Queued until the device’s next heartbeat, about 15s. Its controls lock until then.';
+      if (p.type === 'confirm') {
+        const a = ACTIONS[p.dev].find((x) => x.id === p.action);
+        const catWarn = p.dev === 't5' && S.catInside ? `<div class="banner">${ic('alert')}<span>A cat is reported inside right now.</span></div>` : '';
+        inner = `<h3>${a.title}</h3><p class="t2">${a.body} ${hb}</p>${catWarn}${foot(a.go, 'confirm', `${p.dev}:${a.id}`)}`;
+      } else if (p.type === 'locked') {
+        const a = ACTIONS.t5.find((x) => x.id === p.action);
+        inner = `<h3>${a.label} is locked: cat inside</h3>
+          <div class="row" style="align-items:flex-start;gap:10px">${miniSnap()}
+            <div class="t2" style="display:flex;flex-direction:column;gap:6px">
+              <span>Cat reported inside <span class="mono" data-live="catage"></span>, from a state report <span class="mono" data-live="stateage"></span>.</span>
+              <span>This lock is the portal’s own check and can be wrong or out of date. The box still pauses the drum by itself if it senses a cat.</span>
+            </div></div>
+          <div class="row wrap" style="justify-content:flex-end"><button type="button" class="btn ghost" data-act="pop-close" data-autofocus>Cancel</button>
+            <button type="button" class="btn warn hold" data-hold="override" data-arg="${a.id}" aria-label="Hold for one and a half seconds to override: the box is empty, ${a.label}">Hold to override · box is empty</button></div>`;
+      } else if (p.type === 'feed') {
+        const cap = capStatus(), f = S.feed, total = f.h1 + f.h2;
+        const later = f.when === 'later';
+        const over = !later && total > cap.remaining;
+        const bad = total < 1 || total > S.feedPerCall || over;
+        const step = (k, label) => `<div class="row between"><span>${label}</span><span class="stepper">
+            <button type="button" class="btn icon" data-act="feed-step" data-arg="${k}:-1" ${f[k] <= 0 ? 'disabled' : ''} aria-label="Fewer ${label} portions">${ic('minus', 12)}</button>
+            <span class="mono" aria-live="polite">${f[k]}</span>
+            <button type="button" class="btn icon" data-act="feed-step" data-arg="${k}:1" ${f[k] >= 3 || total >= S.feedPerCall ? 'disabled' : ''} aria-label="More ${label} portions">${ic('plus', 12)}</button></span></div>`;
+        inner = `<h3>Dispense food</h3>${step('h1', 'Hopper 1')}${step('h2', 'Hopper 2')}
+          <div class="row between"><span class="t2">When</span><div class="row">
+            <div class="seg" role="group" aria-label="When to feed"><button type="button" data-act="feed-when" data-arg="now" aria-pressed="${!later}">Now</button><button type="button" data-act="feed-when" data-arg="later" aria-pressed="${later}">Later</button></div>
+            ${later ? `<input type="time" class="input mono" style="width:104px" value="${f.at}" data-input="feed-at" data-fid="feed-at" aria-label="Time for the deferred feed">` : ''}</div></div>
+          <p class="mono ${over ? '' : 't3'}" ${over ? 'style="color:var(--warn)"' : ''}>${total} portion${total === 1 ? '' : 's'} · 6h cap ${cap.used}/${cap.max}${over ? ` · only ${cap.remaining} left` : ''}</p>
+          <p class="t2">${later ? 'Runs once at that time and counts against the cap when it runs.' : hb}</p>
+          ${foot(later ? `Schedule for ${f.at}` : `Dispense ${total}`, 'feed-confirm', '', bad)}`;
+      } else if (p.type === 'flow') {
+        inner = `<h3>Switch flow to ${flowLabel(p.mode)}?</h3><p class="t2">Currently ${flowLabel(S.dev.w7h.flow)}. One write to the fountain. ${hb}</p>${foot('Switch mode', 'flow-confirm', p.mode)}`;
+      } else if (p.type === 'import') {
+        inner = `<h3>Import pets from PetKit?</h3><p class="t2">Asks your PetKit account once for its pets and their reference photos. The portal never contacts PetKit unless you press this.</p>${foot('Import now', 'pet-import-confirm')}`;
+      }
+      return `<div id="popover" class="popover glass" role="dialog" aria-label="Confirm">${inner}</div>`;
+    }
+
+    function commands() {
+      const go = (dev, id) => () => openAction(dev, id);
+      return [
+        { g: 'Go to', label: 'Cameras', kbd: 'C', run: () => nav('cameras') },
+        { g: 'Go to', label: 'Pets', kbd: 'P', run: () => nav('pets') },
+        ...ORDER.map((id) => ({ g: 'Go to', label: `${DEVICES[id].name}`, kbd: DEVICES[id].key, run: () => nav('device', id) })),
+        ...ORDER.map((id) => {
+          const on = ['live', 'connecting'].includes(camState(id));
+          return { g: 'Cameras', label: `${on ? 'Pause' : 'Start live MSE on'} ${DEVICES[id].short}`, run: () => { closeDialog(); on ? pauseLive(id) : startLive(id); } };
+        }),
+        { g: 'Device actions (each asks to confirm)', label: 'Clean litter box…', run: go('t5', 'clean') },
+        { g: 'Device actions (each asks to confirm)', label: 'Deodorize litter box…', run: go('t5', 'deodorize') },
+        { g: 'Device actions (each asks to confirm)', label: 'Dispense food…', run: () => { nav('device', 'd4sh'); ACT['feed-open'](); } },
+        { g: 'Device actions (each asks to confirm)', label: 'Flush fountain…', run: go('w7h', 'flush') },
+        { g: 'Device actions (each asks to confirm)', label: 'Refill fountain…', run: go('w7h', 'refill') },
+        { g: 'Session', label: 'Open Admin Console', run: () => ACT.admin() },
+        { g: 'Session', label: 'Sign out', run: () => ACT.signout() },
+      ];
+    }
+    const cmdkMatches = () => { const q = S.dialog.q.trim().toLowerCase(); return commands().filter((c) => !q || (c.label + ' ' + c.g).toLowerCase().includes(q)); };
+    function cmdkList() {
+      const list = cmdkMatches();
+      if (!list.length) return `<div class="cmdk-group">No matching command.</div>`;
+      let g = null;
+      return list.map((c, i) => `${c.g !== g ? `<div class="cmdk-group">${(g = c.g)}</div>` : ''}<button type="button" tabindex="-1" id="cmdk-${i}" class="cmdk-item" role="option" aria-selected="${i === S.dialog.idx}" data-act="cmdk-run" data-arg="${i}"><span>${esc(c.label)}</span>${c.kbd ? `<span class="kbd">${c.kbd}</span>` : ''}</button>`).join('');
+    }
+
+    function dialogHTML() {
+      const d = S.dialog;
+      if (!d) return '';
+      let inner = '', wide = '', label = '';
+      if (d.type === 'cmdk') {
+        label = 'Command palette';
+        inner = `<input class="cmdk-input" type="text" placeholder="Type a command or a device…" value="${esc(d.q)}" data-input="cmdk" data-fid="cmdk-input" data-autofocus role="combobox" aria-expanded="true" aria-controls="cmdk-list" aria-activedescendant="cmdk-${d.idx}" aria-label="Command" autocomplete="off" spellcheck="false">
+          <div class="cmdk-list" id="cmdk-list" role="listbox" aria-label="Commands">${cmdkList()}</div>
+          <div class="dialog-foot t3" style="justify-content:space-between"><span><span class="kbd">↑</span> <span class="kbd">↓</span> to move · <span class="kbd">↵</span> to run</span><span><span class="kbd">esc</span> to close</span></div>`;
+      } else if (d.type === 'waste') {
+        const e = S.log.find((x) => x.id === d.id);
+        label = 'Waste photos';
+        wide = 'wide';
+        inner = `<div class="panel-head" style="border-color:var(--glass-border)"><h3>Waste photo ${d.i + 1} of ${e.waste} · <span class="mono">${e.time}</span>${e.pet ? ' · ' + esc(e.pet) : ''}</h3><button type="button" class="btn ghost icon" data-act="dialog-close" aria-label="Close">${ic('x')}</button></div>
+          <div class="dialog-body"><div class="well sq" style="border-radius:var(--r);max-height:420px"><div class="feed a11">${cameraArt('t5')}<span class="osd">${e.time} · photo ${d.i + 1}</span></div></div></div>
+          <div class="dialog-foot" style="justify-content:space-between"><button type="button" class="btn" data-act="waste-step" data-arg="-1" ${d.i === 0 ? 'disabled' : ''}>${ic('left', 12)}Previous</button><button type="button" class="btn" data-act="waste-step" data-arg="1" data-autofocus ${d.i >= e.waste - 1 ? 'disabled' : ''}>Next${ic('right', 12)}</button></div>`;
+      } else if (d.type === 'pet') {
+        const p = S.pets.find((x) => x.id === d.id);
+        label = p ? 'Edit pet' : 'Add pet';
+        inner = `<form data-form="pet-save"><div class="dialog-body"><h3>${label}</h3>
+          <label class="field">Name<input class="input" name="name" required maxlength="40" value="${esc(p ? p.name : '')}" data-fid="pet-name" data-autofocus></label>
+          <p class="t3">Reference photos are added from the pet’s card after saving.</p></div>
+          <div class="dialog-foot"><button type="button" class="btn ghost" data-act="dialog-close">Cancel</button><button type="submit" class="btn primary">Save</button></div></form>`;
+      } else if (d.type === 'confirm-del') {
+        label = d.title;
+        inner = `<div class="dialog-body"><h3>${esc(d.title)}</h3><p class="t2">${esc(d.body)}</p></div>
+          <div class="dialog-foot"><button type="button" class="btn ghost" data-act="dialog-close" data-autofocus>Cancel</button><button type="button" class="btn primary" data-act="del-confirm">Delete</button></div>`;
+      } else if (d.type === 'sched') {
+        const s = S.schedules[d.dev].find((x) => x.id === d.id) || { name: '', type: SCHED_TYPES[d.dev][0][0], time: '08:00', end: '06:30', days: ALL, h1: 1, h2: 0 };
+        label = d.id === 'new' ? 'Add schedule' : 'Edit schedule';
+        inner = `<form data-form="sched-save"><div class="dialog-body"><h3>${label} · ${DEVICES[d.dev].short}</h3>
+          <label class="field">Name<input class="input" name="name" required maxlength="40" value="${esc(s.name)}" data-fid="sched-name" data-autofocus></label>
+          <div class="row" style="align-items:flex-end">
+            ${SCHED_TYPES[d.dev].length > 1 ? `<label class="field grow">What<select class="input" name="type" data-fid="sched-type">${SCHED_TYPES[d.dev].map(([v, l]) => `<option value="${v}" ${v === s.type ? 'selected' : ''}>${l}</option>`).join('')}</select></label>` : `<input type="hidden" name="type" value="meal">`}
+            <label class="field">${d.dev === 't5' ? 'Time / from' : 'Time'}<input class="input mono" type="time" name="time" required value="${s.time}" data-fid="sched-time"></label>
+            ${d.dev === 't5' ? `<label class="field">Until (Do Not Disturb)<input class="input mono" type="time" name="end" value="${s.end || '06:30'}" data-fid="sched-end"></label>` : ''}
+          </div>
+          ${d.dev === 'd4sh' ? `<div class="row"><label class="field grow">Hopper 1 portions<input class="input mono" type="number" name="h1" min="0" max="3" value="${s.h1}" data-fid="sched-h1"></label><label class="field grow">Hopper 2 portions<input class="input mono" type="number" name="h2" min="0" max="3" value="${s.h2}" data-fid="sched-h2"></label></div>` : ''}
+          <fieldset class="field" style="border:0;padding:0;margin:0"><legend style="padding:0;margin-bottom:4px">Days</legend><div class="daypick">${DAYS.map((n, i) => `<label><input type="checkbox" name="days" value="${i}" ${s.days.includes(i) ? 'checked' : ''} data-fid="sched-day-${i}"><span>${n}</span></label>`).join('')}</div></fieldset>
+          <p class="t3">Saved here first, then synced to the device on its next heartbeat.</p></div>
+          <div class="dialog-foot"><button type="button" class="btn ghost" data-act="dialog-close">Cancel</button><button type="submit" class="btn primary">Save</button></div></form>`;
+      }
+      return `<div class="scrim" data-act="scrim"><div id="dialog" class="dialog glass ${wide}" role="dialog" aria-modal="true" aria-label="${esc(label)}">${inner}</div></div>`;
+    }
+
+    function protoHTML() {
+      const sw = (label, key, on) => `<label>${label}<button type="button" class="switch" role="switch" aria-checked="${on}" data-act="proto" data-arg="${key}" aria-label="${label}"></button></label>`;
+      return `<div class="proto">${S.proto.open ? `<div class="proto-panel"><b>Prototype scenarios</b><span class="t3">Not part of the product.</span>
+          ${sw('Cat inside litter box', 'cat', S.catInside)}
+          ${sw('EverSweet camera unpatched', 'unpatched', !S.cams.w7h.available)}
+          ${sw('YumShare offline', 'offline', !S.cams.d4sh.online)}
+          ${sw('Feed cap reached (8/8)', 'cap', capStatus().remaining === 0)}
+          ${sw('Device on MQTT (no heartbeat wait)', 'mqtt', S.proto.transport === 'mqtt')}
+          ${sw('Fast heartbeat (2.5s)', 'fast', S.proto.fast)}
+          <button type="button" class="btn" data-act="proto" data-arg="gate">Preview phone handoff gate</button></div>` : ''}
+        <button type="button" class="btn" data-act="proto" data-arg="open" aria-expanded="${S.proto.open}">Prototype</button></div>`;
+    }
+    const toastHTML = () => (S.toast ? `<div class="toast glass" role="${S.toast.kind === 'err' ? 'alert' : 'status'}"><span class="dot ${S.toast.kind === 'info' ? '' : S.toast.kind}"></span><span>${esc(S.toast.msg)}</span></div>` : '');
+
+    function gateHTML() {
+      return `<main class="gate"><div class="panel gate-card">
+        <span class="ws-mark" style="margin:0 auto;width:36px;height:36px;font-size:16px" aria-hidden="true">P</span>
+        <h1 style="font-size:17px">PetKit works best in the app</h1>
+        <p class="t2">The web portal is built for a desktop screen. On your phone, the iOS app has the cameras, feeding and litter controls laid out for one hand.</p>
+        <a class="btn primary" href="https://testflight.apple.com/" data-act="gate-testflight">Open in TestFlight</a>
+        <button type="button" class="btn ghost" data-act="gate-continue">Continue to Desktop Web</button>
+      </div></main>`;
+    }
+
+    // ---------------------------------------------------------------- render
+    const fidOf = (el) => (el && el.dataset ? el.dataset.fid || (el.dataset.act ? `${el.dataset.act}|${el.dataset.arg || ''}` : el.dataset.hold ? `hold|${el.dataset.arg}` : null) : null);
+    const byFid = (fid) => (fid ? [...document.querySelectorAll('[data-fid],[data-act],[data-hold]')].find((el) => fidOf(el) === fid) : null);
+    let hold = null, renderQueued = false;
+
+    // The whole view is rebuilt on a state change, so focus (and the caret) is put
+    // back on the same control afterwards; keyboard users never get thrown to <body>.
+    function render() {
+      if (hold) { renderQueued = true; return; }
+      const ae = document.activeElement, fid = fidOf(ae);
+      const caret = ae && ae.tagName === 'INPUT' && ae.type === 'text' ? [ae.selectionStart, ae.selectionEnd] : null;
+      const main = $('#main'), top = main ? main.scrollTop : 0;
+      $('#root').innerHTML = S.gate ? gateHTML() : `<div class="app">${sidebar()}<main class="main" id="main">${S.route.view === 'device' ? deviceView(S.route.dev) : S.route.view === 'pets' ? petsView() : camerasView()}</main></div>`;
+      if ($('#main')) $('#main').scrollTop = top;
+      document.title = `${S.route.view === 'device' ? DEVICES[S.route.dev].short : S.route.view === 'pets' ? 'Pets' : 'Cameras'} · PetKit`;
+      renderFloat(fid, caret);
+    }
+    function renderFloat(fid, caret) {
+      if (hold) { renderQueued = true; return; }
+      if (fid === undefined) { const ae = document.activeElement; fid = fidOf(ae); caret = ae && ae.tagName === 'INPUT' && ae.type === 'text' ? [ae.selectionStart, ae.selectionEnd] : null; }
+      $('#float').innerHTML = S.gate ? '' : popoverHTML() + dialogHTML() + toastHTML() + protoHTML();
+      placePopover();
+      const layer = $('#dialog') || $('#popover');
+      let target = byFid(fid);
+      if (layer && (!target || !layer.contains(target))) target = $('[data-autofocus]', layer) || $('button', layer);
+      if (!layer && !target && S.returnFocus) { target = byFid(S.returnFocus); S.returnFocus = null; }
+      if (target && target !== document.activeElement) {
+        target.focus({ preventScroll: true });
+        if (caret && target.setSelectionRange) target.setSelectionRange(caret[0], caret[1]);
+      }
+      tick();
+    }
+    function placePopover() {
+      const pop = $('#popover');
+      if (!pop) return;
+      const a = byFid(S.popover.anchor), w = pop.offsetWidth, h = pop.offsetHeight;
+      let x = (innerWidth - w) / 2, y = 96;
+      if (a && !pop.contains(a)) {
+        const r = a.getBoundingClientRect();
+        x = r.left;
+        y = r.bottom + 6;
+        if (y + h > innerHeight - 12) y = Math.max(12, r.top - h - 6);
+      }
+      pop.style.left = Math.max(12, Math.min(x, innerWidth - w - 12)) + 'px';
+      pop.style.top = y + 'px';
+    }
+    // Clocks and counters are patched in place once a second; nothing re-renders
+    // (and nothing loses focus) just because time passed.
+    function tick() {
+      const now = Date.now();
+      const stateAge = Math.floor(((now - T0) % 15000) / 1000); // a report every ~15s
+      for (const el of document.querySelectorAll('[data-live]')) {
+        const k = el.dataset.live, arg = el.dataset.arg;
+        let v = '';
+        if (k === 'clock') v = hms(mockNow());
+        else if (k === 'ago') v = ago(mockNow() - Number(arg)).toUpperCase();
+        else if (k === 'wait') v = S.pending[arg] ? `waiting ${Math.floor((now - S.pending[arg].at) / 1000)}s` : '';
+        else if (k === 'conn') v = `${Math.max(0, 6 - Math.floor((now - S.cams[arg].connectAt) / 1000))}s`;
+        else if (k === 'capreset') v = dur(capStatus().resetIn);
+        else if (k === 'catage') v = ago(now - S.catSince);
+        else if (k === 'stateage') v = `${stateAge}s old`;
+        else if (k === 'clip-pos') v = S.clip ? mss(S.clip.pos) : '';
+        if (el.textContent !== v) el.textContent = v;
+      }
+    }
+    setInterval(() => {
+      if (S.clip && S.clip.playing) {
+        const e = S.log.find((x) => x.id === S.clip.id);
+        S.clip.pos = Math.min(e.dur, S.clip.pos + 1);
+        const r = byFid('clip-range');
+        if (r) r.value = Math.floor(S.clip.pos);
+        if (S.clip.pos >= e.dur) { S.clip.playing = false; render(); }
+      }
+      tick();
+    }, 1000);
+
+    // ---------------------------------------------------------------- actions
+    function openPopover(p, el) { S.popover = { ...p, anchor: fidOf(el) }; S.returnFocus = fidOf(el); renderFloat(); }
+    function closePopover() { S.popover = null; renderFloat(null); }
+    function openDialog(d, el) { S.popover = null; S.dialog = d; S.returnFocus = fidOf(el || document.activeElement); renderFloat(); }
+    function closeDialog() { S.dialog = null; renderFloat(null); }
+    function openAction(dev, id) {
+      S.dialog = null;
+      nav('device', dev);
+      const btn = byFid(`action|${dev}:${id}`);
+      if (btn && btn.disabled) return toast('err', S.pending[dev] ? `${DEVICES[dev].short} already has “${S.pending[dev].label}” queued.` : `${DEVICES[dev].short} is offline.`);
+      ACT.action(`${dev}:${id}`, btn);
+    }
+
+    const ACT = {
+      nav: (v) => nav(v),
+      'nav-dev': (id) => nav('device', id),
+      admin: () => toast('info', 'Prototype: this opens the stock petkit-local admin console at /admin.'),
+      signout: () => toast('info', 'Prototype: this clears the petkit_session cookie and returns to sign-in.'),
+      cmdk: (_, el) => (S.dialog && S.dialog.type === 'cmdk' ? closeDialog() : openDialog({ type: 'cmdk', q: '', idx: 0 }, el)),
+      'cmdk-run': (i) => { const c = cmdkMatches()[Number(i)]; if (c) { S.dialog = null; S.returnFocus = null; c.run(); renderFloat(null); } },
+      scrim: (_, el, ev) => { if (ev.target === el) closeDialog(); },
+      'dialog-close': () => closeDialog(),
+      'pop-close': () => closePopover(),
+
+      'cam-live': (id) => startLive(id),
+      'cam-pause': (id) => pauseLive(id),
+      'cam-mute': (id) => { S.cams[id].muted = !S.cams[id].muted; render(); },
+      'cam-focus': (id) => { S.focusCam = S.focusCam === id ? null : id; render(); },
+      'latest-clip': (id) => {
+        const e = S.log.find((x) => x.dev === id && x.clip);
+        if (!e) return toast('info', 'No clips recorded yet.');
+        S.clip = { id: e.id, pos: 0, playing: true };
+        if (S.route.view === 'cameras') { S.filterDev = 'all'; S.filterPet = 'all'; }
+        render();
+        const row = byFid(`clip|${e.id}`);
+        if (row) row.scrollIntoView({ block: 'center' });
+      },
+      'filter-dev': (id) => { S.filterDev = id; render(); },
+      'filter-pet': (p) => { S.filterPet = p; render(); },
+      clip: (id) => { S.clip = S.clip && S.clip.id === id ? null : { id, pos: 0, playing: true }; if (S.route.view === 'cameras' && S.clip && !visibleEvents().some((e) => e.id === id)) S.filterDev = 'all'; render(); },
+      'clip-play': () => { const e = S.log.find((x) => x.id === S.clip.id); if (S.clip.pos >= e.dur) S.clip.pos = 0; S.clip.playing = !S.clip.playing; render(); },
+      'clip-close': () => { S.returnFocus = `clip|${S.clip.id}`; S.clip = null; render(); },
+      waste: (id, el) => openDialog({ type: 'waste', id, i: 0 }, el),
+      'waste-step': (n) => { S.dialog.i += Number(n); renderFloat(); },
+
+      // Physical actuation. One path: (locked?) -> confirm -> enqueue.
+      action: (arg, el) => {
+        const [dev, id] = arg.split(':');
+        const a = ACTIONS[dev].find((x) => x.id === id);
+        if (S.pending[dev]) return toast('err', `${DEVICES[dev].short} already has “${S.pending[dev].label}” queued.`);
+        openPopover({ type: dev === 't5' && a.motor && S.catInside ? 'locked' : 'confirm', dev, action: id }, el);
+      },
+      confirm: (arg) => {
+        const [dev, id] = arg.split(':');
+        const a = ACTIONS[dev].find((x) => x.id === id);
+        // The lock is re-checked at commit: a cat can walk in while the popover is open.
+        if (dev === 't5' && a.motor && S.catInside) { S.popover = { ...S.popover, type: 'locked' }; return renderFloat(); }
+        enqueue(dev, a.label, () => applyAction(dev, a, false));
+      },
+      override: (id) => {
+        const a = ACTIONS.t5.find((x) => x.id === id);
+        enqueue('t5', `${a.label} (override)`, () => applyAction('t5', a, true));
+      },
+      flow: (mode, el) => { if (mode !== S.dev.w7h.flow) openPopover({ type: 'flow', mode }, el); },
+      'flow-confirm': (mode) => enqueue('w7h', `Flow: ${flowLabel(mode)}`, () => { S.dev.w7h.flow = mode; addLog('w7h', `Flow mode set to ${flowLabel(mode)}`, 'From the portal'); }),
+      'feed-open': (_, el) => {
+        if (S.pending.d4sh) return toast('err', `YumShare already has “${S.pending.d4sh.label}” queued.`);
+        if (!S.cams.d4sh.online) return toast('err', 'YumShare is offline.');
+        if (capStatus().remaining === 0) return toast('err', `Feed cap reached (${S.feedMax}/${S.feedMax} in 6h). Refused, as the API would with HTTP 429.`);
+        openPopover({ type: 'feed' }, el || byFid('feed-open|'));
+      },
+      'feed-step': (arg) => { const [k, n] = arg.split(':'); const v = S.feed[k] + Number(n); if (v >= 0 && v <= 3 && (Number(n) < 0 || S.feed.h1 + S.feed.h2 < S.feedPerCall)) S.feed[k] = v; renderFloat(); },
+      'feed-when': (w) => { S.feed.when = w; renderFloat(); },
+      'feed-confirm': () => {
+        const f = S.feed, total = f.h1 + f.h2;
+        if (total < 1 || total > S.feedPerCall) return;
+        if (f.when === 'later') {
+          S.deferred.push({ id: 'd' + ++uid, at: f.at, h1: f.h1, h2: f.h2 });
+          S.popover = null;
+          toast('info', `One-off feed scheduled for ${f.at}.`);
+          return render();
+        }
+        if (S.pending.d4sh) return toast('err', 'YumShare already has a feed queued.');
+        if (total > capStatus().remaining) return toast('err', 'That would exceed the rolling 6h cap.');
+        S.feedLog.push({ at: Date.now(), n: total }); // counted at submit, not at delivery
+        enqueue('d4sh', `Feed H1 ${f.h1} · H2 ${f.h2}`, () => addLog('d4sh', `Manual feed (H1 ${f.h1} · H2 ${f.h2})`, `${total} portion${total === 1 ? '' : 's'}`));
+      },
+      'deferred-del': (id) => { S.deferred = S.deferred.filter((f) => f.id !== id); render(); },
+
+      'sched-toggle': (arg) => { const [dev, id] = arg.split(':'); const s = S.schedules[dev].find((x) => x.id === id); s.on = !s.on; markSync(s); render(); },
+      'sched-edit': (arg, el) => { const [dev, id] = arg.split(':'); openDialog({ type: 'sched', dev, id }, el); },
+      'sched-del': (arg, el) => { const [dev, id] = arg.split(':'); const s = S.schedules[dev].find((x) => x.id === id); openDialog({ type: 'confirm-del', title: `Delete “${s.name}”?`, body: `Removes it from ${DEVICES[dev].short} on its next heartbeat.`, what: 'sched', dev, id }, el); },
+      'pet-window': (n) => { S.petWindow = Number(n); render(); },
+      'pet-edit': (id, el) => openDialog({ type: 'pet', id }, el),
+      'pet-del': (id, el) => { const p = S.pets.find((x) => x.id === id); openDialog({ type: 'confirm-del', title: `Delete ${p.name}?`, body: 'Removes the pet and its reference photos from this server. Recorded events stay, without a name.', what: 'pet', id }, el); },
+      'del-confirm': () => {
+        const d = S.dialog;
+        if (d.what === 'pet') S.pets = S.pets.filter((p) => p.id !== d.id);
+        else S.schedules[d.dev] = S.schedules[d.dev].filter((s) => s.id !== d.id);
+        S.dialog = null;
+        S.returnFocus = null;
+        render();
+      },
+      'pet-import': (_, el) => openPopover({ type: 'import' }, el),
+      'pet-import-confirm': () => { closePopover(); toast('ok', 'Asked PetKit once: no new pets, both are already here.'); },
+
+      'gate-continue': () => { try { sessionStorage.setItem('petkit_continue_desktop', '1'); } catch (e) { /* private mode */ } S.gate = false; render(); },
+      'gate-testflight': (_, el, ev) => { ev.preventDefault(); },
+      proto: (k) => {
+        if (k === 'open') S.proto.open = !S.proto.open;
+        if (k === 'cat') { S.catInside = !S.catInside; S.catSince = Date.now(); if (!S.catInside && S.popover && S.popover.type === 'locked') S.popover = null; }
+        if (k === 'unpatched') { const c = S.cams.w7h; c.available = !c.available; if (!c.available) { clearTimeout(c.timer); if (c.mode !== 'snapshot') c.snapAt = mockNow(); c.mode = 'snapshot'; } }
+        if (k === 'offline') { const c = S.cams.d4sh; c.online = !c.online; if (!c.online) { clearTimeout(c.timer); if (c.mode !== 'snapshot') c.snapAt = mockNow(); c.mode = 'snapshot'; if (S.popover && S.popover.type === 'feed') S.popover = null; } }
+        if (k === 'cap') { const c = capStatus(); if (c.remaining) S.feedLog.push({ at: Date.now(), n: c.remaining }); else S.feedLog = S.feedLog.slice(0, 1); }
+        if (k === 'mqtt') S.proto.transport = S.proto.transport === 'mqtt' ? 'http' : 'mqtt';
+        if (k === 'fast') S.proto.fast = !S.proto.fast;
+        if (k === 'gate') { S.gate = true; S.proto.open = false; }
+        render();
+      },
+    };
+    function markSync(s) {
+      if (S.proto.transport === 'mqtt') return;
+      s.sync = true;
+      setTimeout(() => { s.sync = false; render(); }, S.proto.fast ? 2500 : 9000);
+    }
+    const FORMS = {
+      'pet-save': (fd) => {
+        const name = String(fd.get('name')).trim();
+        if (!name) return;
+        const p = S.pets.find((x) => x.id === S.dialog.id);
+        if (p) { if (S.filterPet === p.name) S.filterPet = name; S.log.forEach((e) => { if (e.pet === p.name) e.pet = name; }); p.name = name; }
+        else S.pets.push({ id: 'p' + ++uid + 'n', name, faces: [], seed: 40 + uid, base: 4.2, drift: 0 });
+        S.dialog = null;
+        render();
+      },
+      'sched-save': (fd) => {
+        const d = S.dialog, list = S.schedules[d.dev];
+        const clamp = (v) => Math.max(0, Math.min(3, Number(v) || 0));
+        const v = { name: String(fd.get('name')).trim(), type: fd.get('type'), time: fd.get('time'), end: fd.get('end') || undefined, days: fd.getAll('days').map(Number), h1: clamp(fd.get('h1')), h2: clamp(fd.get('h2')) };
+        if (!v.name || !v.time) return;
+        let s = list.find((x) => x.id === d.id);
+        if (s) Object.assign(s, v);
+        else list.push((s = { id: 's' + ++uid + 'n', on: true, ...v }));
+        markSync(s);
+        S.dialog = null;
+        render();
+      },
+    };
+    const INPUTS = {
+      cmdk: (el) => { S.dialog.q = el.value; S.dialog.idx = 0; $('#cmdk-list').innerHTML = cmdkList(); el.setAttribute('aria-activedescendant', 'cmdk-0'); },
+      'clip-seek': (el) => { S.clip.pos = Number(el.value); tick(); },
+      'feed-at': (el) => { if (el.value) { S.feed.at = el.value; const b = byFid('feed-confirm|'); if (b) b.textContent = `Schedule for ${el.value}`; } },
+      'pet-face': (el) => {
+        const file = el.files && el.files[0], p = S.pets.find((x) => x.id === el.dataset.arg);
+        if (!file) return;
+        if (file.type !== 'image/jpeg') return toast('err', 'Reference photos must be JPEG.');
+        p.faces.push(URL.createObjectURL(file));
+        toast('ok', `Added a reference photo for ${p.name}.`);
+        render();
       },
     };
 
-    const EVENTS = [
-      { id: 'ev1', dev: 'w7h',  pet: 'Milo', title: 'Drinking Visit',              time: '23:04', pos: 92, dur: '0:24', meta: 'Local MP4',                waste: 0 },
-      { id: 'ev2', dev: 't5',   pet: 'Milo', title: 'Litter Visit · Auto-Cleaned', time: '22:42', pos: 84, dur: '1:18', meta: '4.62 kg · 2 waste photos', waste: 2 },
-      { id: 'ev3', dev: 'd4sh', pet: 'Luna', title: 'Evening Meal (H1 + H2)',      time: '19:00', pos: 64, dur: '2:05', meta: '2 portions dispensed',     waste: 0 },
-      { id: 'ev4', dev: 't5',   pet: 'Luna', title: 'Litter Visit · Auto-Cleaned', time: '16:19', pos: 48, dur: '0:52', meta: '3.94 kg · 1 waste photo',  waste: 1 },
-      { id: 'ev5', dev: 'w7h',  pet: 'Luna', title: 'Drinking Visit',              time: '13:55', pos: 33, dur: '0:19', meta: 'Local MP4',                waste: 0 },
-      { id: 'ev6', dev: 'd4sh', pet: 'Milo', title: 'Afternoon Snack (H1)',        time: '13:30', pos: 28, dur: '1:10', meta: '1 portion dispensed',      waste: 0 },
-    ];
-
-    const PETS = [
-      { name: 'Milo', breed: 'British Shorthair', weight: '4.62 kg', delta: '+0.04 kg (7d)', visits: 3, meals: 4, drinks: 6, faces: 3, pts: [4.54,4.58,4.56,4.60,4.59,4.61,4.62] },
-      { name: 'Luna', breed: 'Ragdoll',           weight: '3.94 kg', delta: 'Steady (7d)',   visits: 2, meals: 3, drinks: 5, faces: 2, pts: [3.95,3.92,3.94,3.96,3.93,3.94,3.94] },
-    ];
-
-    function flowLabel(id) {
-      return (FLOW_MODES.find(m => m.id === id) || FLOW_MODES[1]).label;
-    }
-
-    function showToast(msg) {
-      state.toast = msg;
-      if (state.toastTimer) clearTimeout(state.toastTimer);
-      render();
-      state.toastTimer = setTimeout(() => { state.toast = null; render(); }, 2800);
-    }
-
-    function queueCmd(devId, label, onDone) {
-      if (state.pendingTimer) clearInterval(state.pendingTimer);
-      state.openPopover = null;
-      state.cmdOpen = false;
-      state.pendingCmd = { dev: devId, label, sec: 15 };
-      showToast(`Queued "${label}" · awaiting next HTTP heartbeat (~15s)`);
-      state.pendingTimer = setInterval(() => {
-        if (!state.pendingCmd) { clearInterval(state.pendingTimer); return; }
-        state.pendingCmd.sec -= 3;
-        if (state.pendingCmd.sec <= 0) {
-          clearInterval(state.pendingTimer);
-          const done = state.pendingCmd.label;
-          state.pendingCmd = null;
-          if (onDone) onDone();
-          showToast(`Heartbeat delivered: ${done}`);
-        } else {
-          render();
-        }
-      }, 850);
-    }
-
-    function switchCam(id) {
-      state.view = 'cameras';
-      state.activeCam = id;
-      state.playingClip = null;
-      state.openPopover = null;
-      state.cmdOpen = false;
-      if (state.streamMode === 'live' && !state.streamPaused) {
-        state.connectingCam = id;
-        render();
-        setTimeout(() => {
-          if (state.connectingCam === id) {
-            state.connectingCam = null;
-            render();
-          }
-        }, 900);
-      } else {
-        render();
-      }
-    }
-
-    // Photoreal-style low-key architectural IR/night-vision-inspired camera scene (muted, zero neon)
-    function cameraArt(devId) {
-      if (devId === 't5') {
-        return `
-          <svg viewBox="0 0 240 240" preserveAspectRatio="xMidYMid meet" class="w-full h-full block">
-            <defs>
-              <radialGradient id="ir-t5" cx="50%" cy="38%" r="65%">
-                <stop offset="0%" stop-color="#27292e"/>
-                <stop offset="100%" stop-color="#0b0c0e"/>
-              </radialGradient>
-            </defs>
-            <rect width="240" height="240" fill="url(#ir-t5)"/>
-            <rect x="0" y="180" width="240" height="60" fill="#131518"/>
-            <line x1="0" y1="180" x2="240" y2="180" stroke="rgba(255,255,255,0.06)"/>
-            <ellipse cx="120" cy="200" rx="74" ry="13" fill="rgba(0,0,0,0.55)"/>
-            <rect x="44" y="42" width="152" height="152" rx="56" fill="#d4d7de" fill-opacity="0.09" stroke="rgba(255,255,255,0.18)" stroke-width="1.2"/>
-            <circle cx="120" cy="116" r="52" fill="#08090b" stroke="rgba(255,255,255,0.16)" stroke-width="1.2"/>
-            <path d="M76 138 Q120 127 164 138 Q154 157 120 161 Q86 157 76 138 Z" fill="#8b909a" fill-opacity="0.28"/>
-            ${state.catInside ? `
-              <path d="M98 144 C98 118 106 102 116 98 L114 84 L124 93 L132 93 L140 84 L139 99 C148 106 150 124 146 144 Z" fill="#f59e0b" fill-opacity="0.72"/>
-              <circle cx="116" cy="108" r="2.2" fill="#08090a"/>
-              <circle cx="128" cy="108" r="2.2" fill="#08090a"/>
-            ` : ''}
-            <circle cx="182" cy="40" r="2" fill="#f3f4f6" fill-opacity="0.7"/>
-          </svg>
-        `;
-      }
-      if (devId === 'd4sh') {
-        return `
-          <svg viewBox="0 0 320 180" preserveAspectRatio="xMidYMid meet" class="w-full h-full block">
-            <defs>
-              <radialGradient id="ir-d4" cx="50%" cy="38%" r="68%">
-                <stop offset="0%" stop-color="#27292e"/>
-                <stop offset="100%" stop-color="#0b0c0e"/>
-              </radialGradient>
-            </defs>
-            <rect width="320" height="180" fill="url(#ir-d4)"/>
-            <rect x="0" y="128" width="320" height="52" fill="#131518"/>
-            <line x1="0" y1="128" x2="320" y2="128" stroke="rgba(255,255,255,0.06)"/>
-            <ellipse cx="152" cy="148" rx="78" ry="13" fill="rgba(0,0,0,0.55)"/>
-            <rect x="104" y="42" width="94" height="86" rx="12" fill="#d4d7de" fill-opacity="0.09" stroke="rgba(255,255,255,0.16)" stroke-width="1.2"/>
-            <line x1="151" y1="46" x2="151" y2="116" stroke="rgba(255,255,255,0.12)" stroke-width="1"/>
-            <rect x="113" y="56" width="30" height="36" rx="4" fill="#a1a7b3" fill-opacity="0.18"/>
-            <rect x="159" y="56" width="30" height="36" rx="4" fill="#a1a7b3" fill-opacity="0.14"/>
-            <ellipse cx="131" cy="142" rx="23" ry="8" fill="#d4d7de" fill-opacity="0.14" stroke="rgba(255,255,255,0.16)"/>
-            <ellipse cx="174" cy="142" rx="23" ry="8" fill="#d4d7de" fill-opacity="0.14" stroke="rgba(255,255,255,0.16)"/>
-            <path d="M218 146 C218 123 226 111 234 109 L232 98 L240 104 L246 104 L252 98 L251 110 C259 114 262 130 260 146 Z" fill="#c7cbd4" fill-opacity="0.38"/>
-          </svg>
-        `;
-      }
-      return `
-        <svg viewBox="0 0 320 180" preserveAspectRatio="xMidYMid meet" class="w-full h-full block">
-          <defs>
-            <radialGradient id="ir-w7" cx="50%" cy="38%" r="68%">
-              <stop offset="0%" stop-color="#24292e"/>
-              <stop offset="100%" stop-color="#0a0c0e"/>
-            </radialGradient>
-          </defs>
-          <rect width="320" height="180" fill="url(#ir-w7)"/>
-          <rect x="0" y="128" width="320" height="52" fill="#121518"/>
-          <line x1="0" y1="128" x2="320" y2="128" stroke="rgba(255,255,255,0.06)"/>
-          <ellipse cx="150" cy="148" rx="74" ry="14" fill="rgba(0,0,0,0.55)"/>
-          <rect x="94" y="80" width="112" height="60" rx="14" fill="#d4d7de" fill-opacity="0.09" stroke="rgba(255,255,255,0.18)" stroke-width="1.2"/>
-          <ellipse cx="150" cy="89" rx="46" ry="11" fill="#a1a7b3" fill-opacity="0.12" stroke="rgba(255,255,255,0.24)" stroke-width="1"/>
-          <path d="M144 88 Q150 75 156 88" fill="none" stroke="#e5e7eb" stroke-opacity="0.6" stroke-width="1.6" stroke-linecap="round"/>
-          <path d="M198 142 C200 119 208 107 218 103 L217 92 L225 100 L232 100 L238 92 L238 104 C246 110 248 126 244 144 Z" fill="#c7cbd4" fill-opacity="0.42"/>
-          <circle cx="220" cy="111" r="1.8" fill="#0a0c0e"/>
-          <circle cx="230" cy="111" r="1.8" fill="#0a0c0e"/>
-        </svg>
-      `;
-    }
-
-    function cameraStage(devId, opts = {}) {
-      const d = DEVICES[devId];
-      const hClass = opts.hClass || 'h-[410px]';
-      const forceSnapshot = !!opts.forceSnapshot;
-      const compact = !!opts.compact;
-      const clipEv = opts.clipEv || null;
-      const isConnecting = state.connectingCam === devId && !forceSnapshot && !clipEv;
-      const isPaused = state.streamPaused && !forceSnapshot && !clipEv;
-      const isLive = !forceSnapshot && state.streamMode === 'live' && !clipEv && !isPaused;
-
-      let statusPill = '';
-      if (clipEv) {
-        statusPill = `<span class="ln-hud inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs ln-mono"><span class="w-1.5 h-1.5 rounded-full" style="background: #f59e0b;"></span>CLIP · ${clipEv.pet} · ${clipEv.time}</span>`;
-      } else if (isConnecting) {
-        statusPill = `<span class="ln-hud inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs ln-mono"><span class="w-1.5 h-1.5 rounded-full live-pulse" style="background: #f59e0b;"></span>CONNECTING MSE</span>`;
-      } else if (isPaused) {
-        statusPill = `<span class="ln-hud inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs ln-mono"><span class="w-1.5 h-1.5 rounded-full bg-zinc-400"></span>PAUSED</span>`;
-      } else if (isLive) {
-        statusPill = `<span class="ln-hud inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs ln-mono"><span class="w-1.5 h-1.5 rounded-full live-pulse" style="background: #4ade80;"></span>LIVE</span>`;
-      } else {
-        statusPill = `<span class="ln-hud inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs ln-mono">SNAPSHOT · ${d.lastEvent}</span>`;
-      }
-
-      const inner = d.aspect === '1:1'
-        ? `<div class="h-full aspect-square mx-auto border-x border-white/10">${cameraArt(devId)}</div>`
-        : `<div class="w-full h-full">${cameraArt(devId)}</div>`;
-
-      return `
-        <div class="relative w-full ${hClass} rounded-lg overflow-hidden select-none border" style="background: var(--ln-well); border-color: var(--ln-border);">
-          ${inner}
-
-          <!-- Smoked Optical Glass Top HUD -->
-          <div class="absolute top-2.5 left-2.5 right-2.5 flex items-center justify-between gap-2">
-            <div class="flex items-center gap-1.5">
-              ${statusPill}
-              ${clipEv ? `<button data-act="back-live" class="ln-hud px-2.5 py-1 rounded-md text-xs hover:bg-white/15 cursor-pointer">Back to Live</button>` : ''}
-            </div>
-            ${!compact ? `
-              <div class="flex items-center gap-1.5">
-                ${isLive && !isConnecting ? `
-                  <button data-act="toggle-pause" class="ln-hud inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs hover:bg-white/15 cursor-pointer">${ICONS.pause}<span>Pause</span></button>
-                  <button data-act="toggle-mute" class="ln-hud inline-flex items-center px-2 py-1 rounded-md hover:bg-white/15 cursor-pointer" title="Toggle audio">${state.muted ? ICONS.volumeX : ICONS.volume2}</button>
-                ` : ''}
-                ${isPaused ? `<button data-act="toggle-pause" class="ln-hud inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs hover:bg-white/15 cursor-pointer">${ICONS.play}<span>Resume</span></button>` : ''}
-                <button data-act="save-frame" data-dev="${devId}" class="ln-hud inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs hover:bg-white/15 cursor-pointer">${ICONS.camera}<span>Frame</span></button>
-                <span class="ln-hud px-2 py-1 rounded-md text-xs ln-mono opacity-80">${d.res}</span>
-              </div>
-            ` : ''}
-          </div>
-
-          ${!isLive && !isConnecting && !isPaused && !clipEv && !compact && !forceSnapshot ? `
-            <div class="absolute inset-0 flex items-center justify-center pointer-events-none">
-              <button data-act="play-latest" data-dev="${devId}" class="pointer-events-auto ln-hud inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-medium hover:bg-white/15 cursor-pointer">
-                ${ICONS.play}<span>Play Latest Decrypted Clip</span>
-              </button>
-            </div>
-          ` : ''}
-        </div>
-      `;
-    }
-
-    function sparkline(pts) {
-      const min = Math.min(...pts) - 0.04;
-      const max = Math.max(...pts) + 0.04;
-      const w = 220, h = 44;
-      const coords = pts.map((v, i) => [
-        6 + (i / (pts.length - 1)) * (w - 12),
-        h - 8 - ((v - min) / (max - min || 1)) * (h - 16),
-      ]);
-      const line = coords.map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join(' ');
-      const [lx, ly] = coords[coords.length - 1];
-      return `
-        <svg viewBox="0 0 ${w} ${h}" class="w-full h-11 overflow-visible">
-          <polyline points="${line}" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
-          <circle cx="${lx.toFixed(1)}" cy="${ly.toFixed(1)}" r="2.8" fill="currentColor"/>
-        </svg>
-      `;
-    }
-
-    // --- LEFT LINEAR SIDEBAR ---
-    function renderSidebar() {
-      const views = [
-        { id: 'cameras',   label: 'Cameras',   icon: ICONS.video },
-        { id: 'timeline',  label: 'Timeline',  icon: ICONS.clock },
-        { id: 'pets',      label: 'Pets',      icon: ICONS.heart },
-        { id: 'schedules', label: 'Schedules', icon: ICONS.sliders },
-      ];
-      return `
-        <aside class="w-56 shrink-0 ln-sidebar p-3 flex flex-col justify-between select-none">
-          <div class="space-y-4">
-            <!-- Workspace Header -->
-            <div class="px-2 pt-1 flex items-center justify-between">
-              <div class="flex items-center gap-2">
-                <span class="w-5 h-5 rounded-md flex items-center justify-center text-xs font-bold" style="background: var(--ln-primary-bg); color: var(--ln-primary-fg);">P</span>
-                <span class="text-xs font-semibold tracking-tight">PetKit</span>
-              </div>
-              <span class="inline-flex items-center gap-1.5 ln-mono text-xs" style="color: var(--ln-text-2);">
-                <span class="w-1.5 h-1.5 rounded-full" style="background: var(--ln-ok);"></span>3/3
-              </span>
-            </div>
-
-            <!-- Raycast / Linear ⌘K Trigger -->
-            <button data-cmdk="toggle" class="w-full ln-surface rounded-lg px-2.5 py-1.5 flex items-center justify-between text-xs cursor-pointer transition-colors hover:bg-white/5" style="color: var(--ln-text-2);">
-              <span class="inline-flex items-center gap-2">${ICONS.search}<span>Quick actions…</span></span>
-              <span class="ln-kbd">⌘K</span>
-            </button>
-
-            <!-- Navigation -->
-            <div class="space-y-0.5">
-              ${views.map(v => {
-                const active = state.view === v.id;
-                return `
-                  <button data-view="${v.id}" class="w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-md text-xs font-medium cursor-pointer transition-colors" style="${active ? 'background: var(--ln-surface-active); color: var(--ln-text);' : 'color: var(--ln-text-2);'}">
-                    ${v.icon}
-                    <span>${v.label}</span>
-                  </button>
-                `;
-              }).join('')}
-            </div>
-
-            <!-- Cameras Direct Jump (1 / 2 / 3) -->
-            <div class="space-y-1 pt-2 border-t" style="border-color: var(--ln-border);">
-              <div class="px-2 text-xs font-medium" style="color: var(--ln-text-3);">Devices</div>
-              ${['t5', 'd4sh', 'w7h'].map(id => {
-                const dev = DEVICES[id];
-                const active = state.view === 'cameras' && state.activeCam === id;
-                const warn = id === 't5' && state.catInside;
-                return `
-                  <button data-cam="${id}" class="w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-md text-xs cursor-pointer transition-colors" style="${active ? 'background: var(--ln-surface-active); color: var(--ln-text);' : 'color: var(--ln-text-2);'}">
-                    <span class="inline-flex items-center gap-2 min-w-0">
-                      <span class="w-1.5 h-1.5 rounded-full shrink-0" style="background: ${warn ? 'var(--ln-warn)' : 'var(--ln-ok)'};"></span>
-                      <span class="truncate font-medium">${dev.short}</span>
-                    </span>
-                    <span class="ln-kbd">${dev.key}</span>
-                  </button>
-                `;
-              }).join('')}
-            </div>
-          </div>
-
-          <!-- Footer: Transport Status + Admin Console -->
-          <div class="space-y-1.5 pt-3 border-t" style="border-color: var(--ln-border);">
-            <div class="px-2.5 py-1 text-xs ln-mono" style="color: var(--ln-text-3);">HTTP heartbeat ~15s</div>
-            <button data-act="admin-link" class="w-full ln-btn-ghost px-2.5 py-1.5 rounded-md flex items-center justify-between text-xs font-medium">
-              <span class="inline-flex items-center gap-2">${ICONS.terminal}<span>Admin Console</span></span>
-              ${ICONS.arrowUpRight}
-            </button>
-          </div>
-        </aside>
-      `;
-    }
-
-    // --- CAMERAS WORKSPACE ---
-    function renderCamerasView() {
-      const others = ['t5', 'd4sh', 'w7h'].filter(id => id !== state.activeCam);
-      const clipEv = state.playingClip ? EVENTS.find(e => e.id === state.playingClip) : null;
-      const stageId = clipEv ? clipEv.dev : state.activeCam;
-      const d = DEVICES[stageId];
-      const filtered = state.eventFilter === 'all' ? EVENTS : EVENTS.filter(e => e.dev === state.eventFilter);
-      const isPending = state.pendingCmd && state.pendingCmd.dev === stageId;
-
-      let controls = '';
-      let popover = '';
-
-      if (stageId === 't5') {
-        const locked = state.catInside;
-        controls = `
-          ${locked ? `<span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium border" style="background: var(--ln-warn-bg); color: var(--ln-warn); border-color: var(--ln-warn-border);">${ICONS.shieldAlert}<span>Cat inside (409)</span></span>` : ''}
-          <button data-pop="clean" ${locked || isPending ? 'disabled' : ''} class="ln-btn-primary px-3 py-1.5 rounded-md text-xs font-medium">Clean Box</button>
-          <button data-act="deodorize" ${isPending ? 'disabled' : ''} class="ln-btn-secondary px-3 py-1.5 rounded-md text-xs font-medium">Deodorize</button>
-          <button data-pop="recovery" ${isPending ? 'disabled' : ''} class="ln-btn-secondary inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md text-xs font-medium"><span>Recovery</span>${ICONS.chevron}</button>
-        `;
-        if (state.openPopover === 'clean') {
-          popover = `
-            <div class="ln-glass rounded-xl p-3 flex items-center justify-between gap-3 text-xs">
-              <span>Queue cleaning cycle on <strong>PuroBot Max Pro 2</strong>? Delivered on next HTTP heartbeat (~15s).</span>
-              <div class="flex items-center gap-1.5 shrink-0">
-                <button data-pop="close" class="ln-btn-secondary px-2.5 py-1 rounded-md">Cancel</button>
-                <button data-act="exec-clean" class="ln-btn-primary px-3 py-1 rounded-md font-medium">Confirm Clean</button>
-              </div>
-            </div>
-          `;
-        } else if (state.openPopover === 'recovery') {
-          popover = `
-            <div class="ln-glass rounded-xl p-3 flex items-center justify-between gap-3 text-xs">
-              <span style="color: var(--ln-text-2);">Safe litter box recovery (@base-ui/react Menu)</span>
-              <div class="flex items-center gap-1.5">
-                <button data-act="litter-other" data-label="Level Litter" ${locked ? 'disabled' : ''} class="ln-btn-secondary px-2.5 py-1 rounded-md">Level</button>
-                <button data-act="litter-other" data-label="Pause Drum" class="ln-btn-secondary px-2.5 py-1 rounded-md">Pause</button>
-                <button data-act="litter-other" data-label="Resume Drum" class="ln-btn-secondary px-2.5 py-1 rounded-md">Resume</button>
-                <button data-act="litter-other" data-label="Reset Position" class="ln-btn-secondary px-2.5 py-1 rounded-md">Reset</button>
-                <button data-pop="close" class="ln-btn-ghost px-2 py-1 rounded-md">Esc</button>
-              </div>
-            </div>
-          `;
-        }
-      } else if (stageId === 'd4sh') {
-        const pct = Math.min(100, Math.round((state.feedUsed6h / state.feedMax6h) * 100));
-        controls = `
-          <div class="flex items-center gap-2 text-xs mr-1">
-            <span style="color: var(--ln-text-2);">6h cap</span>
-            <div class="w-16 h-1 rounded-full overflow-hidden" style="background: var(--ln-surface-active);">
-              <div class="h-full" style="width: ${pct}%; background: var(--ln-text);"></div>
-            </div>
-            <span class="ln-mono">${state.feedUsed6h}/${state.feedMax6h}</span>
-          </div>
-          <button data-pop="feed" ${isPending ? 'disabled' : ''} class="ln-btn-primary inline-flex items-center gap-1 px-3 py-1.5 rounded-md text-xs font-medium"><span>Dispense</span>${ICONS.chevron}</button>
-        `;
-        if (state.openPopover === 'feed') {
-          const total = state.hopper1 + state.hopper2;
-          const over = state.feedUsed6h + total > state.feedMax6h;
-          popover = `
-            <div class="ln-glass rounded-xl p-3 flex flex-wrap items-center justify-between gap-3 text-xs">
-              <div class="flex items-center gap-2.5">
-                <div class="ln-surface rounded-md px-2 py-1 flex items-center gap-2">
-                  <span style="color: var(--ln-text-2);">Hopper 1</span>
-                  <button data-step="h1-dec" class="ln-btn-secondary w-5 h-5 rounded flex items-center justify-center">−</button>
-                  <span class="ln-mono font-semibold w-3 text-center">${state.hopper1}</span>
-                  <button data-step="h1-inc" class="ln-btn-secondary w-5 h-5 rounded flex items-center justify-center">+</button>
-                </div>
-                <div class="ln-surface rounded-md px-2 py-1 flex items-center gap-2">
-                  <span style="color: var(--ln-text-2);">Hopper 2</span>
-                  <button data-step="h2-dec" class="ln-btn-secondary w-5 h-5 rounded flex items-center justify-center">−</button>
-                  <span class="ln-mono font-semibold w-3 text-center">${state.hopper2}</span>
-                  <button data-step="h2-inc" class="ln-btn-secondary w-5 h-5 rounded flex items-center justify-center">+</button>
-                </div>
-                <span class="ln-mono" style="color: var(--ln-text-2);">Max 3/call · ${over ? 'Cap reached (4h 12m)' : `${state.feedMax6h - state.feedUsed6h} left`}</span>
-              </div>
-              <div class="flex items-center gap-1.5">
-                <button data-pop="close" class="ln-btn-secondary px-2.5 py-1 rounded-md">Cancel</button>
-                <button data-act="exec-feed" ${total === 0 || over ? 'disabled' : ''} class="ln-btn-primary px-3 py-1 rounded-md font-medium">Confirm (${total})</button>
-              </div>
-            </div>
-          `;
-        }
-      } else {
-        controls = `
-          <button data-act="fountain-act" data-label="Flush Tray" ${isPending ? 'disabled' : ''} class="ln-btn-primary px-3 py-1.5 rounded-md text-xs font-medium">Flush</button>
-          <button data-act="fountain-act" data-label="Refill Tray" ${isPending ? 'disabled' : ''} class="ln-btn-secondary px-3 py-1.5 rounded-md text-xs font-medium">Refill</button>
-          <button data-pop="flow" ${isPending ? 'disabled' : ''} class="ln-btn-secondary inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md text-xs font-medium"><span>${flowLabel(state.fountainMode)}</span>${ICONS.chevron}</button>
-        `;
-        if (state.openPopover === 'flow') {
-          popover = `
-            <div class="ln-glass rounded-xl p-3 flex flex-wrap items-center justify-between gap-2 text-xs">
-              <span style="color: var(--ln-text-2);">Flow mode (1 queued write)</span>
-              <div class="flex items-center gap-1.5">
-                ${FLOW_MODES.map(m => `
-                  <button data-set-flow="${m.id}" class="${state.fountainMode === m.id ? 'ln-btn-primary' : 'ln-btn-secondary'} px-2.5 py-1 rounded-md font-medium">${m.label}</button>
-                `).join('')}
-                <button data-pop="close" class="ln-btn-ghost px-2 py-1 rounded-md">Esc</button>
-              </div>
-            </div>
-          `;
-        }
-      }
-
-      const lanes = [
-        { id: 't5', label: 'PuroBot' },
-        { id: 'd4sh', label: 'YumShare' },
-        { id: 'w7h', label: 'EverSweet' },
-      ];
-
-      return `
-        <div class="flex-1 grid grid-cols-12 min-h-[630px]">
-          <!-- CENTER MONITOR STAGE (8 cols) -->
-          <div class="col-span-8 p-5 space-y-4 border-r" style="border-color: var(--ln-border);">
-            <div class="space-y-3">
-              ${cameraStage(stageId, { hClass: 'h-[405px]', clipEv })}
-
-              ${clipEv ? `
-                <div class="ln-surface rounded-lg p-3 space-y-2.5">
-                  <div class="flex items-center gap-3 text-xs">
-                    <span class="ln-mono inline-flex items-center gap-1.5">${ICONS.play} 0:08</span>
-                    <div class="flex-1 h-1 rounded-full overflow-hidden" style="background: var(--ln-surface-active);">
-                      <div class="h-full w-2/5" style="background: var(--ln-text);"></div>
-                    </div>
-                    <span class="ln-mono" style="color: var(--ln-text-2);">${clipEv.dur}</span>
-                  </div>
-                  ${clipEv.waste > 0 ? `
-                    <div class="flex items-center justify-between pt-2 border-t text-xs" style="border-color: var(--ln-border);">
-                      <span style="color: var(--ln-text-2);">Attached waste inspection photos</span>
-                      <div class="flex items-center gap-1.5">
-                        ${Array.from({ length: clipEv.waste }, (_, i) => `
-                          <button data-act="waste-photo" data-idx="${i + 1}" class="ln-btn-secondary inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs">${ICONS.image}<span>Photo #${i + 1}</span></button>
-                        `).join('')}
-                      </div>
-                    </div>
-                  ` : ''}
-                </div>
-              ` : ''}
-
-              <!-- Below-frame Linear Action Bar -->
-              <div class="flex flex-wrap items-center justify-between gap-3 pt-1">
-                <div class="space-y-1">
-                  <div class="flex items-center gap-2">
-                    <h2 class="text-sm font-semibold tracking-tight">${d.name}</h2>
-                    <span class="ln-mono text-xs" style="color: var(--ln-text-3);">${d.room} · ${d.fw} · ${d.rssi}</span>
-                  </div>
-                  <div class="flex flex-wrap items-center gap-3 text-xs">
-                    ${d.metrics.map(m => `
-                      <span style="color: var(--ln-text-2);">${m.k} <strong class="ln-mono font-medium" style="color: var(--ln-text);">${m.v}</strong></span>
-                    `).join('')}
-                    ${isPending ? `<span class="ln-mono px-2 py-0.5 rounded border" style="background: var(--ln-warn-bg); color: var(--ln-warn); border-color: var(--ln-warn-border);">Queued: ${state.pendingCmd.label} (~${state.pendingCmd.sec}s)</span>` : ''}
-                  </div>
-                </div>
-                <div class="flex items-center gap-1.5">${controls}</div>
-              </div>
-
-              ${popover}
-            </div>
-
-            <!-- 3-Lane 24h Activity Strip -->
-            <div class="ln-surface rounded-lg p-3.5 space-y-2">
-              <div class="flex items-center justify-between text-xs">
-                <span class="font-medium">24-Hour Activity</span>
-                <span style="color: var(--ln-text-3);">Click any marker to scrub local MP4</span>
-              </div>
-              <div class="space-y-2">
-                ${lanes.map(lane => {
-                  const evs = EVENTS.filter(e => e.dev === lane.id);
-                  return `
-                    <div class="flex items-center gap-3 text-xs">
-                      <span class="w-20 shrink-0" style="color: var(--ln-text-2);">${lane.label}</span>
-                      <div class="flex-1 h-1 rounded-full relative" style="background: var(--ln-surface-active);">
-                        ${evs.map(ev => {
-                          const active = state.playingClip === ev.id;
-                          return `<button data-play-clip="${ev.id}" title="${ev.time} · ${ev.pet} · ${ev.title}" class="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 rounded-full cursor-pointer transition-transform hover:scale-125" style="left: ${ev.pos}%; width: ${active ? '10px' : '8px'}; height: ${active ? '10px' : '8px'}; background: ${active ? 'var(--ln-warn)' : 'var(--ln-text)'}; box-shadow: 0 0 0 2px var(--ln-canvas);"></button>`;
-                        }).join('')}
-                      </div>
-                    </div>
-                  `;
-                }).join('')}
-              </div>
-              <div class="flex justify-between ln-mono text-xs pt-0.5" style="color: var(--ln-text-3); padding-left: 5.75rem;">
-                <span>00:00</span><span>06:00</span><span>12:00</span><span>18:00</span><span>Now</span>
-              </div>
-            </div>
-          </div>
-
-          <!-- RIGHT INSPECTOR RAIL (4 cols) -->
-          <div class="col-span-4 p-4 space-y-4">
-            <!-- Honest Snapshot Switcher -->
-            <div class="space-y-2">
-              <div class="flex items-center justify-between text-xs px-0.5">
-                <span class="font-medium">Other Cameras</span>
-                <span class="ln-mono" style="color: var(--ln-text-3);">1 active stream</span>
-              </div>
-              <div class="grid grid-cols-2 gap-2">
-                ${others.map(id => {
-                  const od = DEVICES[id];
-                  return `
-                    <button data-cam="${id}" class="text-left ln-surface rounded-lg p-1.5 space-y-1.5 cursor-pointer hover:border-white/20 transition-colors">
-                      ${cameraStage(id, { hClass: 'h-24', compact: true, forceSnapshot: true })}
-                      <div class="px-1 flex items-center justify-between text-xs">
-                        <span class="font-medium truncate">${od.short}</span>
-                        <span class="ln-kbd">${od.key}</span>
-                      </div>
-                      <div class="px-1 text-xs ln-mono truncate" style="color: ${id === 't5' && state.catInside ? 'var(--ln-warn)' : 'var(--ln-text-2)'};">
-                        ${id === 't5' && state.catInside ? 'Cat inside (409)' : od.lastEvent}
-                      </div>
-                    </button>
-                  `;
-                }).join('')}
-              </div>
-            </div>
-
-            <!-- Live Event Stream -->
-            <div class="space-y-2.5 pt-3 border-t" style="border-color: var(--ln-border);">
-              <div class="flex items-center justify-between text-xs px-0.5">
-                <span class="font-medium">Activity</span>
-                <span class="ln-mono inline-flex items-center gap-1.5" style="color: var(--ln-text-2);">
-                  <span class="w-1.5 h-1.5 rounded-full" style="background: var(--ln-ok);"></span>Live WS
-                </span>
-              </div>
-
-              <div class="inline-flex rounded-md p-0.5 w-full text-xs" style="background: var(--ln-surface);">
-                ${[
-                  { id: 'all', label: 'All' },
-                  { id: 't5',  label: 'PuroBot' },
-                  { id: 'd4sh', label: 'YumShare' },
-                  { id: 'w7h', label: 'EverSweet' },
-                ].map(f => {
-                  const active = state.eventFilter === f.id;
-                  return `<button data-filter="${f.id}" class="flex-1 py-1 rounded text-xs font-medium cursor-pointer" style="${active ? 'background: var(--ln-surface-active); color: var(--ln-text);' : 'color: var(--ln-text-2);'}">${f.label}</button>`;
-                }).join('')}
-              </div>
-
-              <div class="divide-y max-h-[340px] overflow-y-auto no-scrollbar" style="border-color: var(--ln-border);">
-                ${filtered.map(ev => {
-                  const active = state.playingClip === ev.id;
-                  return `
-                    <button data-play-clip="${ev.id}" class="w-full text-left py-2.5 px-2 rounded-md flex items-center justify-between gap-2 cursor-pointer transition-colors" style="${active ? 'background: var(--ln-surface-active);' : ''}">
-                      <div class="min-w-0">
-                        <div class="text-xs font-medium truncate">${ev.pet} · ${ev.title}</div>
-                        <div class="text-xs ln-mono truncate mt-0.5" style="color: var(--ln-text-2);">${ev.time} · ${ev.meta}</div>
-                      </div>
-                      <span class="ln-mono text-xs shrink-0" style="color: var(--ln-text-3);">${ev.dur}</span>
-                    </button>
-                  `;
-                }).join('')}
-              </div>
-            </div>
-          </div>
-        </div>
-      `;
-    }
-
-    function renderSecondaryView() {
-      if (state.view === 'pets') {
-        return `
-          <div class="flex-1 p-6 space-y-4">
-            <div class="flex items-center justify-between">
-              <div>
-                <h2 class="text-sm font-semibold">Pets &amp; 7-Day Health</h2>
-                <p class="text-xs mt-0.5" style="color: var(--ln-text-2);">On-device NPU recognition · Reference faces stored locally on VPS</p>
-              </div>
-              <div class="flex gap-2">
-                <button data-act="import-pets" class="ln-btn-secondary px-3 py-1.5 rounded-md text-xs font-medium">Import from PetKit</button>
-                <button data-act="new-pet" class="ln-btn-primary px-3 py-1.5 rounded-md text-xs font-medium">Add Pet</button>
-              </div>
-            </div>
-            <div class="grid grid-cols-2 gap-4">
-              ${PETS.map(p => `
-                <div class="ln-surface rounded-xl p-4 space-y-3.5">
-                  <div class="flex items-start justify-between">
-                    <div>
-                      <div class="text-sm font-semibold">${p.name}</div>
-                      <div class="text-xs" style="color: var(--ln-text-2);">${p.breed} · ${p.faces} mugshots</div>
-                    </div>
-                    <div class="text-right">
-                      <div class="text-sm ln-mono font-semibold">${p.weight}</div>
-                      <div class="text-xs ln-mono" style="color: var(--ln-text-2);">${p.delta}</div>
-                    </div>
-                  </div>
-                  <div class="rounded-lg p-3 border" style="background: var(--ln-sidebar); border-color: var(--ln-border);">${sparkline(p.pts)}</div>
-                  <div class="grid grid-cols-3 text-center pt-1 text-xs">
-                    <div><div class="ln-mono font-semibold text-sm">${p.visits}</div><div style="color: var(--ln-text-2);">Litter</div></div>
-                    <div><div class="ln-mono font-semibold text-sm">${p.meals}</div><div style="color: var(--ln-text-2);">Meals</div></div>
-                    <div><div class="ln-mono font-semibold text-sm">${p.drinks}</div><div style="color: var(--ln-text-2);">Drinks</div></div>
-                  </div>
-                </div>
-              `).join('')}
-            </div>
-          </div>
-        `;
-      }
-      if (state.view === 'schedules') {
-        return `
-          <div class="flex-1 p-6 space-y-4 max-w-3xl">
-            <div>
-              <h2 class="text-sm font-semibold">Schedules</h2>
-              <p class="text-xs mt-0.5" style="color: var(--ln-text-2);">Synced to devices via dev_feed_get &amp; property.set</p>
-            </div>
-            <div class="ln-surface rounded-xl divide-y" style="border-color: var(--ln-border);">
-              ${state.schedules.map(sc => `
-                <div class="p-3.5 flex items-center justify-between gap-4">
-                  <div>
-                    <div class="text-xs ln-mono" style="color: var(--ln-text-3);">${sc.dev}</div>
-                    <div class="text-xs font-medium mt-0.5">${sc.name}</div>
-                    <div class="text-xs ln-mono mt-0.5" style="color: var(--ln-text-2);">${sc.time} · ${sc.days} · ${sc.spec}</div>
-                  </div>
-                  <button data-toggle-sched="${sc.id}" role="switch" aria-checked="${sc.on}" class="w-9 h-5 rounded-full p-0.5 transition-colors flex items-center cursor-pointer ${sc.on ? 'justify-end' : 'justify-start'}" style="background: ${sc.on ? 'var(--ln-primary-bg)' : 'var(--ln-surface-active)'};">
-                    <span class="w-4 h-4 rounded-full" style="background: ${sc.on ? 'var(--ln-primary-fg)' : 'var(--ln-text-2)'};"></span>
-                  </button>
-                </div>
-              `).join('')}
-            </div>
-          </div>
-        `;
-      }
-      // Timeline master-detail
-      const ev = EVENTS.find(e => e.id === (state.playingClip || 'ev2')) || EVENTS[0];
-      return `
-        <div class="flex-1 grid grid-cols-12">
-          <div class="col-span-5 p-4 border-r space-y-2" style="border-color: var(--ln-border);">
-            <div class="text-xs font-medium px-2 pb-1">Today · Dec 8</div>
-            <div class="divide-y" style="border-color: var(--ln-border);">
-              ${EVENTS.map(e => `
-                <button data-play-clip="${e.id}" class="w-full text-left py-2.5 px-2.5 rounded-md flex items-center justify-between cursor-pointer" style="${e.id === ev.id ? 'background: var(--ln-surface-active);' : ''}">
-                  <div>
-                    <div class="text-xs font-medium">${e.pet} · ${e.title}</div>
-                    <div class="text-xs ln-mono mt-0.5" style="color: var(--ln-text-2);">${DEVICES[e.dev].short} · ${e.time} · ${e.meta}</div>
-                  </div>
-                  <span class="ln-mono text-xs" style="color: var(--ln-text-3);">${e.dur}</span>
-                </button>
-              `).join('')}
-            </div>
-          </div>
-          <div class="col-span-7 p-5 space-y-3">
-            <div class="flex items-center justify-between">
-              <div>
-                <div class="text-sm font-semibold">${ev.pet} · ${ev.title}</div>
-                <div class="text-xs ln-mono" style="color: var(--ln-text-2);">${DEVICES[ev.dev].name} · ${ev.time} · ${ev.meta}</div>
-              </div>
-              <span class="ln-mono text-xs px-2 py-0.5 rounded" style="background: var(--ln-surface-active); color: var(--ln-text-2);">Local Disk MP4</span>
-            </div>
-            ${cameraStage(ev.dev, { hClass: 'h-[390px]', clipEv: ev })}
-          </div>
-        </div>
-      `;
-    }
-
-    // --- RAYCAST / LINEAR ⌘K GLASS COMMAND PALETTE ---
-    function renderCmdPalette() {
-      if (!state.cmdOpen) return '';
-      const actions = [
-        { act: 'cam-t5',   label: 'Focus PuroBot Max Pro 2',       hint: '1' },
-        { act: 'cam-d4sh', label: 'Focus YumShare Dual-Hopper 2',  hint: '2' },
-        { act: 'cam-w7h',  label: 'Focus EverSweet Ultra AI',      hint: '3' },
-        { act: 'cmd-feed', label: 'Dispense 1 portion (Hopper 1)', hint: 'YumShare' },
-        { act: 'cmd-clean',label: 'Queue PuroBot cleaning cycle',  hint: state.catInside ? 'Locked (409)' : 'PuroBot' },
-        { act: 'cmd-flush',label: 'Flush EverSweet water tray',    hint: 'EverSweet' },
-        { act: 'admin-link',label: 'Open /admin Engineering Tools', hint: '↗' },
-      ];
-      return `
-        <div data-cmdk="close" class="absolute inset-0 z-40 flex items-start justify-center pt-20 bg-black/50">
-          <div class="ln-glass rounded-xl w-full max-w-md overflow-hidden" onclick="event.stopPropagation()">
-            <div class="px-3.5 py-2.5 border-b flex items-center justify-between gap-2 text-xs" style="border-color: var(--ln-glass-border);">
-              <span class="inline-flex items-center gap-2" style="color: var(--ln-text-2);">${ICONS.search}<span>Type a camera or command…</span></span>
-              <span class="ln-kbd">Esc</span>
-            </div>
-            <div class="p-1.5 space-y-0.5">
-              ${actions.map(a => `
-                <button data-cmd="${a.act}" class="w-full px-3 py-2 rounded-lg flex items-center justify-between text-xs cursor-pointer transition-colors hover:bg-white/10">
-                  <span>${a.label}</span>
-                  <span class="ln-kbd">${a.hint}</span>
-                </button>
-              `).join('')}
-            </div>
-          </div>
-        </div>
-      `;
-    }
-
-    function render() {
-      document.querySelectorAll('.th-btn').forEach(b => {
-        const a = b.dataset.theme === state.theme;
-        b.style.background = a ? 'var(--primary)' : 'transparent';
-        b.style.color = a ? 'var(--primary-foreground)' : 'var(--muted-foreground)';
-      });
-      document.querySelectorAll('.st-btn').forEach(b => {
-        const a = b.dataset.stream === state.streamMode;
-        b.style.background = a ? 'var(--primary)' : 'transparent';
-        b.style.color = a ? 'var(--primary-foreground)' : 'var(--muted-foreground)';
-      });
-      const ct = document.getElementById('catToggle');
-      ct.textContent = `Cat in Box: ${state.catInside ? 'ON (409)' : 'Off'}`;
-      ct.style.background = state.catInside ? 'var(--warning)' : 'var(--background)';
-      ct.style.color = state.catInside ? '#000' : 'var(--foreground)';
-      ct.style.borderColor = state.catInside ? 'var(--warning)' : 'var(--border)';
-
-      const themeClass = state.theme === 'dark' ? 'ln-dark' : 'ln-light';
-      const toast = state.toast ? `
-        <div class="absolute bottom-4 right-4 z-50 ln-glass rounded-lg px-3.5 py-2 text-xs flex items-center gap-2">
-          <span class="w-1.5 h-1.5 rounded-full" style="background: var(--ln-ok);"></span>
-          <span>${state.toast}</span>
-        </div>
-      ` : '';
-
-      document.getElementById('mount').innerHTML = `
-        <div class="browser-shell ${themeClass} relative">
-          <!-- Minimal Browser Top Bar -->
-          <div class="px-4 py-2 border-b flex items-center justify-between text-xs" style="background: var(--ln-sidebar); border-color: var(--ln-border); color: var(--ln-text-2);">
-            <div class="flex items-center gap-1.5">
-              <span class="w-2.5 h-2.5 rounded-full" style="background: var(--ln-surface-active);"></span>
-              <span class="w-2.5 h-2.5 rounded-full" style="background: var(--ln-surface-active);"></span>
-              <span class="w-2.5 h-2.5 rounded-full" style="background: var(--ln-surface-active);"></span>
-            </div>
-            <span class="ln-mono">https://petkit.jackh.cloud</span>
-            <span class="ln-mono" style="color: var(--ln-text-3);">Linear × Raycast · Base UI</span>
-          </div>
-
-          <!-- App Workspace -->
-          <div class="ln-app relative flex min-h-[630px]">
-            ${renderSidebar()}
-            ${state.view === 'cameras' ? renderCamerasView() : renderSecondaryView()}
-            ${renderCmdPalette()}
-            ${toast}
-          </div>
-        </div>
-      `;
-    }
-
-    document.addEventListener('click', (e) => {
-      const th = e.target.closest('[data-theme]');
-      if (th) { state.theme = th.dataset.theme; render(); return; }
-
-      const st = e.target.closest('[data-stream]');
-      if (st) { state.streamMode = st.dataset.stream; render(); return; }
-
-      const ct = e.target.closest('[data-toggle-cat]');
-      if (ct) { state.catInside = !state.catInside; state.openPopover = null; render(); return; }
-
-      const ck = e.target.closest('[data-cmdk]');
-      if (ck) {
-        state.cmdOpen = ck.dataset.cmdk === 'close' ? false : !state.cmdOpen;
-        render();
-        return;
-      }
-
-      const cmd = e.target.closest('[data-cmd]');
-      if (cmd) {
-        const c = cmd.dataset.cmd;
-        if (c === 'cam-t5') switchCam('t5');
-        else if (c === 'cam-d4sh') switchCam('d4sh');
-        else if (c === 'cam-w7h') switchCam('w7h');
-        else if (c === 'cmd-feed') queueCmd('d4sh', 'Feed H1:1', () => { state.feedUsed6h += 1; });
-        else if (c === 'cmd-clean') {
-          if (state.catInside) { state.cmdOpen = false; showToast('Refused (409): Cat detected in PuroBot'); }
-          else queueCmd('t5', 'Clean Box');
-        }
-        else if (c === 'cmd-flush') queueCmd('w7h', 'Flush Tray');
-        else if (c === 'admin-link') { state.cmdOpen = false; showToast('Opens /admin/ engineering tools'); }
-        return;
-      }
-
-      const vw = e.target.closest('[data-view]');
-      if (vw) { state.view = vw.dataset.view; state.openPopover = null; render(); return; }
-
-      const cam = e.target.closest('[data-cam]');
-      if (cam) { switchCam(cam.dataset.cam); return; }
-
-      const flt = e.target.closest('[data-filter]');
-      if (flt) { state.eventFilter = flt.dataset.filter; render(); return; }
-
-      const pc = e.target.closest('[data-play-clip]');
-      if (pc) { state.playingClip = pc.dataset.playClip; state.openPopover = null; render(); return; }
-
-      const pop = e.target.closest('[data-pop]');
-      if (pop) {
-        const p = pop.dataset.pop;
-        state.openPopover = (p === 'close' || state.openPopover === p) ? null : p;
-        render();
-        return;
-      }
-
-      const step = e.target.closest('[data-step]');
-      if (step) {
-        const op = step.dataset.step;
-        if (op === 'h1-inc' && state.hopper1 + state.hopper2 < 3) state.hopper1++;
-        if (op === 'h1-dec' && state.hopper1 > 0) state.hopper1--;
-        if (op === 'h2-inc' && state.hopper1 + state.hopper2 < 3) state.hopper2++;
-        if (op === 'h2-dec' && state.hopper2 > 0) state.hopper2--;
-        render();
-        return;
-      }
-
-      const flow = e.target.closest('[data-set-flow]');
-      if (flow) {
-        const next = flow.dataset.setFlow;
-        queueCmd('w7h', `Flow → ${flowLabel(next)}`, () => { state.fountainMode = next; });
-        return;
-      }
-
-      const sch = e.target.closest('[data-toggle-sched]');
-      if (sch) {
-        const item = state.schedules.find(x => x.id === sch.dataset.toggleSched);
-        if (item) { item.on = !item.on; showToast(`${item.name} ${item.on ? 'enabled' : 'disabled'}`); }
-        return;
-      }
-
-      const act = e.target.closest('[data-act]');
-      if (act) {
-        const a = act.dataset.act;
-        if (a === 'back-live') { state.playingClip = null; render(); }
-        else if (a === 'toggle-mute') { state.muted = !state.muted; render(); }
-        else if (a === 'toggle-pause') { state.streamPaused = !state.streamPaused; render(); }
-        else if (a === 'play-latest') {
-          const ev = EVENTS.find(x => x.dev === act.dataset.dev) || EVENTS[0];
-          state.playingClip = ev.id;
-          showToast(`Playing latest local clip from ${DEVICES[act.dataset.dev].short}`);
-        }
-        else if (a === 'exec-clean') queueCmd('t5', 'Clean Box');
-        else if (a === 'deodorize') queueCmd('t5', 'N60 Deodorize');
-        else if (a === 'litter-other') queueCmd('t5', act.dataset.label);
-        else if (a === 'exec-feed') {
-          const tot = state.hopper1 + state.hopper2;
-          queueCmd('d4sh', `Feed H1:${state.hopper1} H2:${state.hopper2}`, () => { state.feedUsed6h += tot; });
-        }
-        else if (a === 'fountain-act') queueCmd('w7h', act.dataset.label);
-        else if (a === 'save-frame') showToast(`Saved frame from ${DEVICES[act.dataset.dev].short}`);
-        else if (a === 'waste-photo') showToast(`Opens Base UI Dialog lightbox for Waste Photo #${act.dataset.idx}`);
-        else if (a === 'admin-link') showToast('Opens /admin/ engineering console (BLE, Patchers, Proxy)');
-        else if (a === 'import-pets') showToast('POST /api/v1/pets/import — pulling PetKit faces');
-        else if (a === 'new-pet') showToast('Opens Base UI Dialog: Add Pet');
-      }
+    // ---------------------------------------------------------------- events
+    document.addEventListener('click', (ev) => {
+      const el = ev.target.closest('[data-act]');
+      // Click-away closes a popover, but never swallows the click that opened it.
+      if (S.popover && !ev.target.closest('#popover') && !(el && ['action', 'flow', 'feed-open', 'pet-import'].includes(el.dataset.act))) { S.popover = null; if (!el) return renderFloat(null); }
+      if (!el || el.disabled) return;
+      if (el.tagName === 'A' && el.dataset.act !== 'gate-testflight') ev.preventDefault();
+      ACT[el.dataset.act](el.dataset.arg, el, ev);
     });
+    document.addEventListener('submit', (ev) => { ev.preventDefault(); const f = ev.target.dataset.form; if (FORMS[f]) FORMS[f](new FormData(ev.target)); });
+    document.addEventListener('input', (ev) => { const k = ev.target.dataset && ev.target.dataset.input; if (k && INPUTS[k] && ev.target.type !== 'file') INPUTS[k](ev.target); });
+    document.addEventListener('change', (ev) => { const k = ev.target.dataset && ev.target.dataset.input; if (k && ev.target.type === 'file') INPUTS[k](ev.target); });
 
-    // Keyboard shortcuts (Linear / Raycast style: 1/2/3 switch cameras, ⌘K / Ctrl+K opens palette, Esc closes)
-    document.addEventListener('keydown', (e) => {
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
-        e.preventDefault();
-        state.cmdOpen = !state.cmdOpen;
-        render();
-      } else if (e.key === 'Escape') {
-        state.cmdOpen = false;
-        state.openPopover = null;
-        render();
-      } else if (!state.cmdOpen && ['1', '2', '3'].includes(e.key)) {
-        const map = { '1': 't5', '2': 'd4sh', '3': 'w7h' };
-        switchCam(map[e.key]);
+    // Hold-to-confirm (the override). Works with a pointer or a held Space/Enter.
+    function startHold(el) {
+      if (hold || el.disabled) return;
+      el.classList.add('holding');
+      hold = { el, t: setTimeout(() => { const a = el.dataset.hold, arg = el.dataset.arg; endHold(); ACT[a](arg, el); }, 1500) };
+    }
+    function endHold() {
+      if (!hold) return;
+      clearTimeout(hold.t);
+      hold.el.classList.remove('holding');
+      hold = null;
+      if (renderQueued) { renderQueued = false; render(); }
+    }
+    document.addEventListener('pointerdown', (ev) => { const el = ev.target.closest('[data-hold]'); if (el) startHold(el); });
+    for (const t of ['pointerup', 'pointercancel', 'pointerleave']) document.addEventListener(t, endHold, true);
+    document.addEventListener('keyup', (ev) => { if (ev.key === ' ' || ev.key === 'Enter') endHold(); });
+    window.addEventListener('blur', endHold);
+
+    const editable = (el) => el && (el.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName));
+    document.addEventListener('keydown', (ev) => {
+      const k = ev.key;
+      if ((ev.metaKey || ev.ctrlKey) && !ev.altKey && !ev.shiftKey && k.toLowerCase() === 'k') { ev.preventDefault(); if (!S.gate) ACT.cmdk(); return; }
+      if (k === 'Escape') {
+        if (S.popover) closePopover();
+        else if (S.dialog) closeDialog();
+        else if (S.clip) ACT['clip-close']();
+        else if (S.focusCam && S.route.view === 'cameras') { S.focusCam = null; render(); }
+        return;
       }
+      const holdEl = ev.target.closest && ev.target.closest('[data-hold]');
+      if (holdEl && (k === ' ' || k === 'Enter')) { ev.preventDefault(); if (!ev.repeat) startHold(holdEl); return; }
+      if (S.dialog && S.dialog.type === 'cmdk') {
+        const n = cmdkMatches().length;
+        if (k === 'ArrowDown' || k === 'ArrowUp') {
+          ev.preventDefault();
+          if (!n) return;
+          S.dialog.idx = (S.dialog.idx + (k === 'ArrowDown' ? 1 : n - 1)) % n;
+          $('#cmdk-list').innerHTML = cmdkList();
+          byFid('cmdk-input').setAttribute('aria-activedescendant', 'cmdk-' + S.dialog.idx);
+          $('#cmdk-' + S.dialog.idx).scrollIntoView({ block: 'nearest' });
+          return;
+        }
+        if (k === 'Enter') { ev.preventDefault(); return ACT['cmdk-run'](S.dialog.idx); }
+      }
+      const layer = $('#dialog') || $('#popover');
+      if (k === 'Tab' && layer) { // keep focus inside the floating surface
+        const f = [...layer.querySelectorAll('button:not(:disabled):not([tabindex="-1"]),input:not([type=hidden]),select,a[href]')];
+        if (!f.length) return;
+        const first = f[0], last = f[f.length - 1];
+        if (!layer.contains(document.activeElement)) { ev.preventDefault(); first.focus(); }
+        else if (ev.shiftKey && document.activeElement === first) { ev.preventDefault(); last.focus(); }
+        else if (!ev.shiftKey && document.activeElement === last) { ev.preventDefault(); first.focus(); }
+        return;
+      }
+      // Single-key shortcuts: never with a modifier (Ctrl/⌘+1 belongs to the browser),
+      // never while typing, never under a floating surface.
+      if (ev.metaKey || ev.ctrlKey || ev.altKey || editable(ev.target) || S.dialog || S.popover || S.gate) return;
+      const dev = ORDER.find((id) => DEVICES[id].key === k);
+      if (dev) nav('device', dev);
+      else if (k.toLowerCase() === 'c') nav('cameras');
+      else if (k.toLowerCase() === 'p') nav('pets');
     });
+    window.addEventListener('popstate', () => { S.route = parseHash(); S.popover = null; S.dialog = null; render(); });
+    window.addEventListener('resize', placePopover);
 
+    // ---------------------------------------------------------------- boot
+    // Phones get the app handoff gate instead of a squeezed desktop layout (§1).
+    // Desktop-class iPadOS Safari reports itself as a Mac, so it is not gated.
+    const isPhone = /iPhone|iPod|Android.+Mobile|Windows Phone/i.test(navigator.userAgent);
+    let continued = false;
+    try { continued = sessionStorage.getItem('petkit_continue_desktop') === '1'; } catch (e) { /* private mode */ }
+    S.gate = isPhone && !continued;
+    S.route = parseHash();
     render();
   </script>
 </body>

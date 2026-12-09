@@ -20,6 +20,7 @@ data/
 .env
 .env.vps
 api_token
+api_override_token
 media/
 
 # Local virtualenv / build artifacts

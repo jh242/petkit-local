@@ -19,6 +19,11 @@ services:
     environment:
       TZ: ${TZ:-America/New_York}
       PETKIT_API_TOKEN_FILE: /run/secrets/petkit_api_token
+      # Optional, human-only: lets a person force Clean/Level past the cat-inside
+      # lock. Do NOT give this secret to jackh-mcp. Unset = override disabled.
+      #   openssl rand -hex 32 > api_override_token && chmod 600 api_override_token
+      # then uncomment this line and the matching volume below.
+      # PETKIT_API_OVERRIDE_TOKEN_FILE: /run/secrets/petkit_api_override_token
       PETKIT_ALLOWED_DEVICES: ${PETKIT_ALLOWED_DEVICES:-}
       PETKIT_PUBLIC_URL: ${PETKIT_PUBLIC_URL:-https://petkit.jackh.cloud}
       PETKIT_GO2RTC_API_LISTEN: "0.0.0.0:1984"
@@ -37,6 +42,7 @@ services:
       - ./data:/data
       - ./media:/media/petkit
       - ./api_token:/run/secrets/petkit_api_token:ro
+      # - ./api_override_token:/run/secrets/petkit_api_override_token:ro
     networks:
       - default
     command:

@@ -270,6 +270,11 @@ class Config:
 
     # VPS / agent API options (unused in default LAN / HA add-on installs).
     api_token: str = ""
+    #: A SECOND secret, sent as `X-Petkit-Override`, that lets a person force a
+    #: litter motor action past the cat-inside lock. Kept apart from
+    #: `api_token` so an agent holding the Bearer token cannot bypass it.
+    #: Empty disables the override entirely.
+    api_override_token: str = ""
     allowed_devices: str = ""
     public_url: str = ""
     go2rtc_api_listen: str = "127.0.0.1:1984"
