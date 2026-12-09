@@ -51,6 +51,9 @@ def _build_parser() -> argparse.ArgumentParser:
                         help="Bearer token required for /api/v1/* endpoints (env: PETKIT_API_TOKEN)")
     parser.add_argument("--api-token-file", default=None,
                         help="Path to file containing Bearer token for /api/v1/* (env: PETKIT_API_TOKEN_FILE)")
+    parser.add_argument("--api-override-token-file", default=None,
+                        help="Path to file containing the human-only cat-inside override secret "
+                             "(env: PETKIT_API_OVERRIDE_TOKEN_FILE, or PETKIT_API_OVERRIDE_TOKEN)")
     parser.add_argument("--allowed-devices", default=None,
                         help="Comma-separated allowlist of device IDs, serials, or MACs (env: PETKIT_ALLOWED_DEVICES)")
     parser.add_argument("--public-url", default=None,
@@ -124,6 +127,14 @@ def build_config(args: argparse.Namespace) -> Config:
                 config.api_token = p.read_text(encoding="utf-8").strip()
         elif os.environ.get("PETKIT_API_TOKEN"):
             config.api_token = os.environ["PETKIT_API_TOKEN"].strip()
+        override_file = (args.api_override_token_file
+                         or os.environ.get("PETKIT_API_OVERRIDE_TOKEN_FILE", ""))
+        if override_file:
+            p = Path(override_file)
+            if p.is_file():
+                config.api_override_token = p.read_text(encoding="utf-8").strip()
+        elif os.environ.get("PETKIT_API_OVERRIDE_TOKEN"):
+            config.api_override_token = os.environ["PETKIT_API_OVERRIDE_TOKEN"].strip()
         if args.allowed_devices is not None:
             config.allowed_devices = args.allowed_devices.strip()
         elif os.environ.get("PETKIT_ALLOWED_DEVICES"):

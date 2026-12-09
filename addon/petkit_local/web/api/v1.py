@@ -12,6 +12,12 @@ explicit safety guardrails:
   total portion cap per device.
 * Litter box motor actions (`clean`, `level`) refuse with HTTP 409 if the
   device currently reports a cat inside (`petInTime` / `petIn`).
+* That refusal is OURS, not the firmware's, and it reads the last state report
+  we merged -- so it can be wrong (a misdetection) or stale. A human can force
+  past it with `"force": true` plus the separate `X-Petkit-Override` secret.
+  The Bearer token alone never can, so an agent holding only `api_token`
+  cannot bypass the lock. The firmware's own pause-on-pet (`safeWarn`) still
+  applies to a forced cycle.
 """
 from __future__ import annotations
 
@@ -136,6 +142,58 @@ def _check_auth(request: web.Request) -> web.Response | None:
     return None
 
 
+#: Header carrying the human-only override secret (`cfg["api_override_token"]`).
+OVERRIDE_HEADER = "X-Petkit-Override"
+
+
+def _override_enabled(request: web.Request) -> bool:
+    return bool((request.app[CFG].get("api_override_token") or "").strip())
+
+
+def _check_override(request: web.Request) -> str | None:
+    """Why a `force` request may NOT skip the cat-inside lock, or None if it may.
+
+    Deliberately a second secret rather than a flag on the Bearer token: the
+    Bearer token is what `jackh-mcp` and Shortcuts hold, and the point of the
+    override is that only a person looking at the box can use it.
+    """
+    expected = (request.app[CFG].get("api_override_token") or "").strip()
+    if not expected:
+        return "override is not enabled on this server (no api_override_token configured)"
+    provided = request.headers.get(OVERRIDE_HEADER, "").strip()
+    if not provided:
+        return f"override requires the {OVERRIDE_HEADER} header"
+    if not hmac.compare_digest(provided, expected):
+        return "override token rejected"
+    return None
+
+
+def _feed_limits(cfg: Any) -> tuple[int, int]:
+    """(max portions per call, max portions per rolling 6h), never below 1."""
+    max_per_call = to_int(cfg.get("feed_max_portions_per_call"), DEFAULT_FEED_MAX_PER_CALL) or DEFAULT_FEED_MAX_PER_CALL
+    max_per_6h = to_int(cfg.get("feed_max_portions_per_6h"), DEFAULT_FEED_MAX_PER_6H) or DEFAULT_FEED_MAX_PER_6H
+    return max_per_call, max_per_6h
+
+
+def _feed_cap_status(d: Device, guard: "FeedRateLimiter | None", cfg: Any) -> dict[str, Any] | None:
+    """The rolling feed cap as a READ, so a UI can show `X/8` before a feed.
+
+    Until this existed the numbers came back only on the feed response, which
+    left an always-visible meter with nothing to read after a page load.
+    """
+    if not d.is_feeder or guard is None:
+        return None
+    max_per_call, max_per_6h = _feed_limits(cfg)
+    used = guard.used(d.petkit_id)
+    return {
+        "used_6h": used,
+        "remaining_6h": max(0, max_per_6h - used),
+        "max_per_6h": max_per_6h,
+        "max_per_call": max_per_call,
+        "reset_in_sec": guard.next_reset_seconds(d.petkit_id),
+    }
+
+
 def _device_category(d: Device) -> str:
     if d.is_litter:
         return "litter"
@@ -186,7 +244,9 @@ def _live_stream_info(d: Device, go2rtc: Any, public_url: str) -> dict[str, Any]
 
 
 def _serialize_device(d: Device, go2rtc: Any, public_url: str,
-                      include_detail: bool = False) -> dict[str, Any]:
+                      include_detail: bool = False,
+                      feed_guard: "FeedRateLimiter | None" = None,
+                      cfg: Any = None) -> dict[str, Any]:
     entities = get_entities_for_device(d)
     doc = _state_doc(d)
     sensors: dict[str, Any] = {}
@@ -233,6 +293,10 @@ def _serialize_device(d: Device, go2rtc: Any, public_url: str,
         "safe_actions": safe_actions,
         "live_stream": _live_stream_info(d, go2rtc, public_url) if d.is_camera else None,
     }
+    if d.is_litter:
+        out["cat_inside"] = _cat_in_litter_box(d)
+    if d.is_feeder:
+        out["feed_cap"] = _feed_cap_status(d, feed_guard, cfg or {})
     if include_detail:
         out["settings"] = d.config.get("settings", {})
         out["schedules"] = defaults.schedule_targets(d)
@@ -345,7 +409,10 @@ async def api_v1_devices(request: web.Request) -> web.Response:
     reg = request.app[REGISTRY]
     go2rtc = request.app.get(GO2RTC)
     public_url = request.app[CFG].get("public_url", "")
-    devices = [_serialize_device(d, go2rtc, public_url, include_detail=False) for d in reg.all()]
+    guard = request.app.get(FEED_GUARD)
+    cfg = request.app[CFG]
+    devices = [_serialize_device(d, go2rtc, public_url, include_detail=False,
+                                 feed_guard=guard, cfg=cfg) for d in reg.all()]
     online = sum(1 for d in devices if d["online"])
     return web.json_response({
         "ok": True,
@@ -367,7 +434,9 @@ async def api_v1_device_detail(request: web.Request) -> web.Response:
     public_url = request.app[CFG].get("public_url", "")
     return web.json_response({
         "ok": True,
-        "device": _serialize_device(d, go2rtc, public_url, include_detail=True),
+        "device": _serialize_device(d, go2rtc, public_url, include_detail=True,
+                                    feed_guard=request.app.get(FEED_GUARD),
+                                    cfg=request.app[CFG]),
     })
 
 
@@ -677,9 +746,7 @@ async def api_v1_feed(request: web.Request) -> web.Response:
     if total <= 0:
         return web.json_response({"ok": False, "error": "must request at least 1 portion"}, status=400)
 
-    cfg = request.app[CFG]
-    max_per_call = to_int(cfg.get("feed_max_portions_per_call"), DEFAULT_FEED_MAX_PER_CALL) or DEFAULT_FEED_MAX_PER_CALL
-    max_per_6h = to_int(cfg.get("feed_max_portions_per_6h"), DEFAULT_FEED_MAX_PER_6H) or DEFAULT_FEED_MAX_PER_6H
+    max_per_call, max_per_6h = _feed_limits(request.app[CFG])
 
     if total > max_per_call:
         return web.json_response({
@@ -761,13 +828,34 @@ async def api_v1_clean(request: web.Request) -> web.Response:
             "allowed_actions": sorted({"clean", "deodorize", "level", "light", "pause", "resume", "reset"}),
         }, status=403)
 
+    # `force` must be the JSON literal true: a truthy string is how a lock
+    # gets bypassed by a client that only meant to send a form field.
+    force = body.get("force") is True
+    overridden = False
     if action_key in MOTOR_LITTER_ACTIONS and _cat_in_litter_box(d):
-        return web.json_response({
-            "ok": False,
-            "error": "refused: cat currently detected in litter box",
-            "device_id": d.petkit_id,
-            "action": action_key,
-        }, status=409)
+        if not force:
+            return web.json_response({
+                "ok": False,
+                "error": "refused: cat currently detected in litter box",
+                "device_id": d.petkit_id,
+                "action": action_key,
+                "cat_inside": True,
+                "override_available": _override_enabled(request),
+            }, status=409)
+        why_not = _check_override(request)
+        if why_not:
+            return web.json_response({
+                "ok": False,
+                "error": f"refused: {why_not}",
+                "device_id": d.petkit_id,
+                "action": action_key,
+                "cat_inside": True,
+                "override_available": _override_enabled(request),
+            }, status=403)
+        overridden = True
+        log.warning("cat-inside lock OVERRIDDEN for %s on device %s (petInTime=%r petIn=%r)",
+                    action_key, d.petkit_id,
+                    (d.state or {}).get("petInTime"), (d.state or {}).get("petIn"))
 
     fn = LITTER_ACTIONS[action_key]
     suffix, envelope = fn(d)
@@ -782,6 +870,7 @@ async def api_v1_clean(request: web.Request) -> web.Response:
         "delivered": delivered,
         "device_id": d.petkit_id,
         "action": action_key,
+        "override": overridden,
     })
 
 

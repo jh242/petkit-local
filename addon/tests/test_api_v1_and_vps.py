@@ -194,6 +194,81 @@ async def test_v1_clean_and_fountain_guardrails():
         await c.close()
 
 
+async def test_v1_cat_inside_override_needs_its_own_secret():
+    reg = DeviceRegistry()
+    t5, d4sh, _ = _seed_three_devices(reg)
+    cfg = {"api_token": "tok", "api_override_token": "human-only"}
+    app = create_panel_app(reg, BLERegistry(), EventHub(), cfg, _FakeBridge())
+    c = await _mk_client(app)
+    headers = {"Authorization": "Bearer tok"}
+    url = "/api/v1/devices/litter/clean"
+    try:
+        t5.state["petInTime"] = 42
+
+        # Unforced: still 409, and it says an override exists.
+        r = await c.post(url, json={"action": "clean"}, headers=headers)
+        assert r.status == 409
+        body = await r.json()
+        assert body["cat_inside"] is True and body["override_available"] is True
+
+        # The Bearer token alone cannot force.
+        r = await c.post(url, json={"action": "clean", "force": True}, headers=headers)
+        assert r.status == 403
+        r = await c.post(url, json={"action": "clean", "force": True},
+                         headers={**headers, "X-Petkit-Override": "wrong"})
+        assert r.status == 403
+        assert len(t5.command_queue) == 0
+
+        # A truthy string is not `true`.
+        r = await c.post(url, json={"action": "clean", "force": "true"},
+                         headers={**headers, "X-Petkit-Override": "human-only"})
+        assert r.status == 409
+
+        # The right secret forces it through.
+        r = await c.post(url, json={"action": "level", "force": True},
+                         headers={**headers, "X-Petkit-Override": "human-only"})
+        assert r.status == 200
+        body = await r.json()
+        assert body["override"] is True and body["action"] == "level_litter"
+        assert len(t5.command_queue) == 1
+
+        # The override secret is not a substitute for the Bearer token.
+        r = await c.post(url, json={"action": "clean", "force": True},
+                         headers={"X-Petkit-Override": "human-only"})
+        assert r.status == 401
+
+        # Device documents expose the lock and the feed cap as reads.
+        r = await c.get("/api/v1/devices/litter", headers=headers)
+        assert (await r.json())["device"]["cat_inside"] is True
+        r = await c.post(f"/api/v1/devices/{d4sh.petkit_id}/feed",
+                         json={"hopper1": 1, "hopper2": 1}, headers=headers)
+        assert r.status == 200
+        r = await c.get(f"/api/v1/devices/{d4sh.petkit_id}", headers=headers)
+        cap = (await r.json())["device"]["feed_cap"]
+        assert cap["used_6h"] == 2 and cap["max_per_call"] == 3
+        assert cap["remaining_6h"] == cap["max_per_6h"] - 2
+        assert 0 < cap["reset_in_sec"] <= 6 * 3600
+    finally:
+        await c.close()
+
+
+async def test_v1_cat_inside_override_disabled_without_a_secret():
+    reg = DeviceRegistry()
+    t5, _, _ = _seed_three_devices(reg)
+    app = create_panel_app(reg, BLERegistry(), EventHub(), {"api_token": "tok"}, _FakeBridge())
+    c = await _mk_client(app)
+    try:
+        t5.state["petInTime"] = 42
+        r = await c.post("/api/v1/devices/litter/clean", json={"action": "clean", "force": True},
+                         headers={"Authorization": "Bearer tok", "X-Petkit-Override": ""})
+        assert r.status == 403
+        body = await r.json()
+        assert body["override_available"] is False
+        assert len(t5.command_queue) == 0
+    finally:
+        await c.close()
+
+
 async def test_v1_pets_summary_events_and_latest_media():
     with tempfile.TemporaryDirectory() as tmp:
         media_root = os.path.join(tmp, "media")
