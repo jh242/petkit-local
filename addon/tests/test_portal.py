@@ -233,3 +233,43 @@ def test_portal_password_file_fails_closed(monkeypatch, tmp_path):
     (tmp_path / "pw").write_text("s3cret\n")
     monkeypatch.setenv("PETKIT_PORTAL_PASSWORD_FILE", str(tmp_path / "pw"))
     assert build_config(parse_args(["--no-ha", "--data-dir", str(tmp_path)])).portal_password == "s3cret"
+
+
+async def test_portal_root_moves_the_panel_to_admin():
+    app, _ = _app(portal_password="pw", portal_root=True)
+    c = await _client(app)
+    try:
+        # The portal shell is the root and needs no sign-in to render.
+        r = await c.get("/", allow_redirects=False)
+        assert r.status == 200
+        r = await c.get("/portal/", allow_redirects=False)
+        assert r.status == 302 and r.headers["Location"] == "/"
+        # The stock panel lives under /admin/, gated, and redirects to the root sign-in.
+        r = await c.get("/admin/", allow_redirects=False)
+        assert r.status == 302 and r.headers["Location"] == "/#/login"
+        assert (await c.get("/admin/api/devices")).status == 401
+        # The old root API paths are gone; /api/v1 stays at the root.
+        await _login(c)
+        r = await c.get("/admin", allow_redirects=False)
+        assert r.status == 302 and r.headers["Location"] == "/admin/"
+        assert (await c.get("/admin/")).status == 200
+        assert (await c.get("/admin/api/devices")).status == 200
+        assert (await c.get("/admin/static/styles.css")).status == 200
+        assert (await c.get("/api/devices")).status == 404
+        assert (await c.get("/api/v1/devices")).status == 200
+        s = await (await c.get("/portal/api/session")).json()
+        assert s["admin_path"] == "admin/"
+    finally:
+        await c.close()
+
+
+async def test_default_layout_keeps_the_panel_at_root():
+    app, _ = _app()
+    c = await _client(app)
+    try:
+        assert (await c.get("/api/devices")).status == 200
+        assert (await c.get("/admin/")).status == 404
+        s = await (await c.get("/portal/api/session")).json()
+        assert s["admin_path"] == ""
+    finally:
+        await c.close()

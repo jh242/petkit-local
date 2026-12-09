@@ -2,8 +2,12 @@
 // (web/portal.py). The portal deliberately uses nothing else: every guardrail
 // the agent API enforces holds for a person in the browser too.
 
-/** The add-on's root, worked out from where this page is served (`…/portal/`). */
-export const ROOT = new URL('../', window.location.href.split('#')[0]).pathname;
+/**
+ * The add-on's root, worked out from where this page is served: `/` when the
+ * portal owns the root (`portal_root`), else the parent of `…/portal/`.
+ */
+const DIR = window.location.pathname.replace(/[^/]*$/, '');
+export const ROOT = DIR.endsWith('/portal/') ? DIR.slice(0, -'portal/'.length) : DIR;
 
 export type Sensor = { name: string; value: unknown; unit: string | null; binary?: boolean };
 
@@ -131,6 +135,8 @@ export type Session = {
   login_configured: boolean;
   override_available: boolean;
   public_url: string;
+  /** Where the Admin Console is, relative to ROOT: `admin/` or `` (the root). */
+  admin_path: string;
 };
 
 /** An API answer that was not 2xx, with its JSON body when there was one. */
@@ -216,3 +222,6 @@ export const api = {
       json: { hopper1, hopper2, portions: hopper1 },
     }),
 };
+
+/** The stock panel (the portal's Admin Console). */
+export const adminUrl = (s: Session | null) => ROOT + (s?.admin_path ?? '');

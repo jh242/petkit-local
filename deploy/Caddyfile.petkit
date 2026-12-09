@@ -22,8 +22,8 @@ petkit.jackh.cloud {
 		reverse_proxy 127.0.0.1:1984
 	}
 
-	# The portal lands on /portal/; the stock panel (the portal's Admin
-	# Console) stays at /.
+	# With PETKIT_PORTAL_ROOT=1 the app serves the portal at / and the stock
+	# panel (the portal's Admin Console) at /admin/ itself; no routing here.
 	reverse_proxy 127.0.0.1:8099
 }
 

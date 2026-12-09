@@ -1,7 +1,8 @@
 """The web portal: its sign-in, its session cookie, and the built SPA.
 
 The portal (`addon/portal/`, React + Base UI, built by the Dockerfile's Node
-stage into `web/portal_dist/`) is served at `/portal/` and talks ONLY to
+stage into `web/portal_dist/`) is served at `/portal/`, or at `/` with
+`portal_root` (the stock panel then moves to `/admin/`), and talks ONLY to
 `/api/v1/*`, so every guardrail the agent API enforces (feed caps, the
 cat-inside lock, no destructive actions) holds for it too.
 
@@ -172,14 +173,25 @@ def _cross_origin(request: web.Request) -> bool:
 
 # --- middleware ---------------------------------------------------------------
 
-def _exempt(path: str) -> bool:
+def portal_at_root(app: web.Application) -> bool:
+    return bool(app[CFG].get("portal_root"))
+
+
+def _exempt(app: web.Application, path: str) -> bool:
     """Routes reachable without signing in."""
-    if path == "/api/v1/health" or path.startswith("/api/v1/"):
+    if path.startswith("/api/v1/"):
         # /api/v1 checks for itself (`v1._check_auth`), accepting a session too.
         return True
+    # The static shell renders the sign-in page; it holds no data.
     if path in ("/portal", "/portal/") or path.startswith("/portal/assets/"):
-        return True  # the static shell renders the sign-in page; it holds no data
+        return True
+    if portal_at_root(app) and (path == "/" or path.startswith("/assets/")):
+        return True
     return path in ("/portal/api/login", "/portal/api/session", "/portal/api/logout")
+
+
+def _portal_path(app: web.Application) -> str:
+    return "/" if portal_at_root(app) else "/portal/"
 
 
 @web.middleware
@@ -187,12 +199,12 @@ async def portal_gate(request: web.Request, handler):
     if request.method not in _SAFE_METHODS and _cross_origin(request) \
             and request.cookies.get(SESSION_COOKIE):
         return web.json_response({"ok": False, "error": "cross-origin request refused"}, status=403)
-    if not login_required(request.app) or _exempt(request.path):
+    if not login_required(request.app) or _exempt(request.app, request.path):
         return await handler(request)
     if request_auth(request) in ("session", "bearer"):
         return await handler(request)
     if request.method == "GET" and "/api/" not in request.path:
-        raise web.HTTPFound("/portal/#/login")
+        raise web.HTTPFound(_portal_path(request.app) + "#/login")
     return web.json_response({"ok": False, "error": "unauthorized"}, status=401)
 
 
@@ -214,6 +226,8 @@ async def portal_session(request: web.Request) -> web.Response:
         "login_configured": login_required(request.app) or not (cfg.get("api_token") or "").strip(),
         "override_available": kind == "session" and _override_configured(request.app),
         "public_url": cfg.get("public_url") or "",
+        # Where the stock panel (the portal's Admin Console) lives, from the root.
+        "admin_path": "admin/" if portal_at_root(request.app) else "",
     })
 
 
@@ -264,7 +278,7 @@ _MISSING = """<!DOCTYPE html><html lang="en"><meta charset="utf-8"><title>PetKit
 <body style="background:#08090a;color:#f3f4f6;font:14px system-ui;padding:40px">
 <h1 style="font-size:16px">The portal has not been built</h1>
 <p>Run <code>npm ci &amp;&amp; npm run build</code> in <code>addon/portal</code>, or build the Docker
-image, which does it for you. The stock panel is still at <a style="color:inherit" href="../">/</a>.</p>
+image, which does it for you. The stock panel is unaffected.</p>
 </body></html>"""
 
 
@@ -277,13 +291,13 @@ async def portal_index(request: web.Request) -> web.StreamResponse:
 
 
 async def portal_redirect(request: web.Request) -> web.StreamResponse:
-    raise web.HTTPFound("portal/")
+    raise web.HTTPFound(_portal_path(request.app))
 
 
 async def _immutable_assets(request: web.Request, response: web.StreamResponse) -> None:
     # Vite puts a content hash in every asset name, so the bytes behind a URL
     # never change.
-    if request.path.startswith("/portal/assets/") and response.status == 200:
+    if request.path.startswith(("/portal/assets/", "/assets/")) and response.status == 200:
         response.headers["Cache-Control"] = "public, max-age=31536000, immutable"
 
 
@@ -293,12 +307,15 @@ def setup_portal(app: web.Application) -> None:
     app[PORTAL_LOGIN_FAILURES] = deque()
     app.middlewares.append(portal_gate)
     app.on_response_prepare.append(_immutable_assets)
+    root = portal_at_root(app)
     app.router.add_get("/portal", portal_redirect)
-    app.router.add_get("/portal/", portal_index)
+    app.router.add_get("/portal/", portal_redirect if root else portal_index)
+    if root:
+        app.router.add_get("/", portal_index)
     app.router.add_get("/portal/api/session", portal_session)
     app.router.add_post("/portal/api/login", portal_login)
     app.router.add_post("/portal/api/logout", portal_logout)
     app.router.add_get("/api/v1/auth/check", api_v1_auth_check)
     assets = PORTAL_DIST / "assets"
     if assets.is_dir():
-        app.router.add_static("/portal/assets", str(assets))
+        app.router.add_static("/assets" if root else "/portal/assets", str(assets))

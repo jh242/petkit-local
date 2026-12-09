@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { api, ROOT, type PetSummary } from '../api';
+import { adminUrl, api, type PetSummary } from '../api';
 import { useStore } from '../store';
 import { ago, dur, Icon, useNow } from '../util';
 
@@ -141,7 +141,7 @@ function PetCard({ s, days, faces }: { s: PetSummary; days: number; faces: numbe
 }
 
 export function PetsView() {
-  const { pets } = useStore();
+  const { pets, session } = useStore();
   const [days, setDays] = useState(7);
   const [summary, setSummary] = useState<PetSummary[] | null>(null);
   const [err, setErr] = useState<string | null>(null);
@@ -175,7 +175,7 @@ export function PetsView() {
               </button>
             ))}
           </div>
-          <a className="btn" href={ROOT} target="_blank" rel="noreferrer">
+          <a className="btn" href={adminUrl(session)} target="_blank" rel="noreferrer">
             Manage pets in Admin Console
             <Icon name="out" size={12} />
           </a>

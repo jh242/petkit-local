@@ -12,5 +12,5 @@ npm run dev        # Vite dev server; proxies /api, /portal/api and /live to
 npx prettier@3 --write "src/**/*.{ts,tsx,css}"   # CI checks this
 ```
 
-The add-on serves the build at `/portal/` (`web/portal.py`); the Dockerfile's
+The add-on serves the build at `/portal/`, or at `/` with `PETKIT_PORTAL_ROOT=1` (`web/portal.py`); the Dockerfile's
 `portal` stage builds it for the image. The portal uses only `/api/v1/*`.

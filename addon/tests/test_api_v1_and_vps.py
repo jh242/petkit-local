@@ -365,7 +365,7 @@ async def test_v1_pets_summary_events_and_latest_media():
             assert ev_body["count"] == 1
             assert ev_body["events"][0]["pet_name"] == "Mochi"
             assert ev_body["events"][0]["media"]["waste"] == ["t5/waste_1.jpg"]
-            assert ev_body["events"][0]["public_media"]["waste"] == ["https://petkit.jackh.cloud/api/media/t5/waste_1.jpg"]
+            assert ev_body["events"][0]["public_media"]["waste"] == ["https://petkit.jackh.cloud/api/v1/media/t5/waste_1.jpg"]
 
             r = await c.get("/api/v1/media/latest?device=litter&kind=waste", headers=headers)
             assert r.status == 200

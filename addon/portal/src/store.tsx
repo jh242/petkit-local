@@ -142,6 +142,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         login_configured: true,
         override_available: false,
         public_url: '',
+        admin_path: '',
       });
     }
   }, []);

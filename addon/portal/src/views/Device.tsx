@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { api, ROOT, type Device, type DeviceDetail, type ScheduleTarget } from '../api';
+import { adminUrl, api, type Device, type DeviceDetail, type ScheduleTarget } from '../api';
 import { EventRows } from '../components/Activity';
 import {
   ActionButton,
@@ -199,12 +199,13 @@ function scheduleLines(s: ScheduleTarget): string[] {
 }
 
 function Schedules({ detail }: { detail: DeviceDetail | null }) {
+  const { session } = useStore();
   const list = (detail?.schedules ?? []).map(s => ({ s, lines: scheduleLines(s) }));
   return (
     <section className="panel" aria-label="Schedule">
       <div className="panel-head">
         <h2>Schedule</h2>
-        <a className="btn ghost" href={ROOT} target="_blank" rel="noreferrer">
+        <a className="btn ghost" href={adminUrl(session)} target="_blank" rel="noreferrer">
           Edit in Admin Console
           <Icon name="out" size={12} />
         </a>

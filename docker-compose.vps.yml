@@ -25,10 +25,12 @@ services:
       #   openssl rand -hex 32 > api_override_token && chmod 600 api_override_token
       # then uncomment this line and the matching volume below.
       # PETKIT_API_OVERRIDE_TOKEN_FILE: /run/secrets/petkit_api_override_token
-      # The web portal's sign-in password (https://petkit.jackh.cloud/portal/).
+      # The web portal's sign-in password.
       # Required once Caddy's basic_auth is gone: it gates the portal, the
       # stock panel and, through forward_auth, the live streams.
       PETKIT_PORTAL_PASSWORD_FILE: /run/secrets/petkit_portal_password
+      # The portal at https://petkit.jackh.cloud/, the stock panel at /admin/.
+      PETKIT_PORTAL_ROOT: "1"
       PETKIT_ALLOWED_DEVICES: ${PETKIT_ALLOWED_DEVICES:-}
       PETKIT_PUBLIC_URL: ${PETKIT_PUBLIC_URL:-https://petkit.jackh.cloud}
       PETKIT_GO2RTC_API_LISTEN: "0.0.0.0:1984"

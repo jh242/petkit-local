@@ -1,6 +1,6 @@
 import { Dialog } from '@base-ui/react/dialog';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { api, ROOT, type Device } from '../api';
+import { adminUrl, api, type Device } from '../api';
 import { camState, useStore, type Route } from '../store';
 import { Icon, shortName } from '../util';
 
@@ -126,7 +126,7 @@ export function Sidebar({
           <span className="dot ok" />
           <span className="mono">{mqtt ? 'MQTT' : 'HTTP heartbeat ~15s'}</span>
         </div>
-        <a className="nav-item" href={ROOT} target="_blank" rel="noreferrer">
+        <a className="nav-item" href={adminUrl(session)} target="_blank" rel="noreferrer">
           <Icon name="out" />
           <span className="grow">Admin Console ↗</span>
         </a>
@@ -205,7 +205,7 @@ export function CommandPalette({
       {
         g: 'Session',
         label: 'Open Admin Console',
-        run: () => window.open(ROOT, '_blank', 'noreferrer'),
+        run: () => window.open(adminUrl(session), '_blank', 'noreferrer'),
       },
       ...(session?.auth === 'session' ? [{ g: 'Session', label: 'Sign out', run: onSignOut }] : []),
     ];

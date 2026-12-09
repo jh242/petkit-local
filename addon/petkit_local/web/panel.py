@@ -188,108 +188,116 @@ def create_panel_app(registry: DeviceRegistry, ble_registry: BLERegistry | None,
     aiohttp_jinja2.setup(app, loader=jinja2.FileSystemLoader(str(TEMPLATE_DIR)))
 
     # --- shell + assets ---
-    app.router.add_get("/", handle_index)
+    # With `portal_root` the web portal owns `/` and this panel -- the
+    # portal's Admin Console -- moves under `/admin/`. Every URL the panel
+    # builds is relative to its own page (it already runs under HA Ingress's
+    # opaque prefix), so prefixing its routes is the whole move. `/api/v1/*`
+    # stays at the root either way: it is what jackh-mcp and the portal call.
+    admin = "/admin" if panel_config.get("portal_root") else ""
+    if admin:
+        app.router.add_get(admin, _redirect_admin)
+    app.router.add_get(admin + "/", handle_index)
     # Served under the app's own prefix, so the relative `static/...` URLs in
     # index.html resolve correctly whatever path Ingress mounts us at.
-    app.router.add_static("/static", str(STATIC_DIR), name="static")
+    app.router.add_static(admin + "/static", str(STATIC_DIR), name="static")
     # The same files again, under a path segment carrying the asset hash. An ES
     # module's `import './core.js'` resolves against the MODULE's URL, not the
     # document's, so a `?v=` on the entry point alone leaves the other nineteen
     # on URLs that never change — and `no-cache` is exactly what turned out not
     # to be enough here (see `_no_heuristic_caching`). A version in the path is
     # inherited by every relative import for free.
-    app.router.add_get("/asset/{v}/js/{name}", handle_versioned_js)
+    app.router.add_get(admin + "/asset/{v}/js/{name}", handle_versioned_js)
     app.on_response_prepare.append(_no_heuristic_caching)
-    app.router.add_get("/api/info", api_info)
+    app.router.add_get(admin + "/api/info", api_info)
 
     # --- devices: list, detail, commands ---
-    app.router.add_get("/api/devices", api_devices)
-    app.router.add_get("/api/devices/{id}", api_device_detail)
-    app.router.add_delete("/api/devices/{id}", api_device_delete)
-    app.router.add_post("/api/devices/{id}/command", api_send_command)
-    app.router.add_post("/api/devices/{id}/schedule", api_save_schedule)
-    app.router.add_get("/api/devices/{id}/deferred-feed", api_deferred_feed)
-    app.router.add_post("/api/devices/{id}/deferred-feed", api_deferred_feed)
-    app.router.add_delete("/api/devices/{id}/deferred-feed/{feed_id}", api_deferred_feed)
+    app.router.add_get(admin + "/api/devices", api_devices)
+    app.router.add_get(admin + "/api/devices/{id}", api_device_detail)
+    app.router.add_delete(admin + "/api/devices/{id}", api_device_delete)
+    app.router.add_post(admin + "/api/devices/{id}/command", api_send_command)
+    app.router.add_post(admin + "/api/devices/{id}/schedule", api_save_schedule)
+    app.router.add_get(admin + "/api/devices/{id}/deferred-feed", api_deferred_feed)
+    app.router.add_post(admin + "/api/devices/{id}/deferred-feed", api_deferred_feed)
+    app.router.add_delete(admin + "/api/devices/{id}/deferred-feed/{feed_id}", api_deferred_feed)
 
     # --- per-device toggles (GET reads, POST writes — same handler) ---
-    app.router.add_get("/api/devices/{id}/capabilities", api_capabilities)
-    app.router.add_post("/api/devices/{id}/capabilities", api_capabilities)
-    app.router.add_get("/api/devices/{id}/timezone", api_timezone)
-    app.router.add_post("/api/devices/{id}/timezone", api_timezone)
-    app.router.add_get("/api/devices/{id}/ai", api_ai_settings)
-    app.router.add_post("/api/devices/{id}/ai", api_ai_settings)
-    app.router.add_get("/api/devices/{id}/logs", api_device_log_settings)
-    app.router.add_post("/api/devices/{id}/logs", api_device_log_settings)
+    app.router.add_get(admin + "/api/devices/{id}/capabilities", api_capabilities)
+    app.router.add_post(admin + "/api/devices/{id}/capabilities", api_capabilities)
+    app.router.add_get(admin + "/api/devices/{id}/timezone", api_timezone)
+    app.router.add_post(admin + "/api/devices/{id}/timezone", api_timezone)
+    app.router.add_get(admin + "/api/devices/{id}/ai", api_ai_settings)
+    app.router.add_post(admin + "/api/devices/{id}/ai", api_ai_settings)
+    app.router.add_get(admin + "/api/devices/{id}/logs", api_device_log_settings)
+    app.router.add_post(admin + "/api/devices/{id}/logs", api_device_log_settings)
     # Two-way talk: browser mic -> device speaker (needs the `talk` patcher).
-    app.router.add_get("/api/devices/{id}/talk", api_talk)
+    app.router.add_get(admin + "/api/devices/{id}/talk", api_talk)
 
     # --- custom sounds (camera feeders) ---
-    app.router.add_get("/api/devices/{id}/sounds", api_sounds_list)
-    app.router.add_post("/api/devices/{id}/sounds", api_sounds_upload)
-    app.router.add_delete("/api/devices/{id}/sounds/{sound_id}", api_sounds_delete)
-    app.router.add_post("/api/devices/{id}/sounds/{sound_id}/play", api_sounds_play)
-    app.router.add_post("/api/devices/{id}/sounds/{sound_id}/select", api_sounds_select)
+    app.router.add_get(admin + "/api/devices/{id}/sounds", api_sounds_list)
+    app.router.add_post(admin + "/api/devices/{id}/sounds", api_sounds_upload)
+    app.router.add_delete(admin + "/api/devices/{id}/sounds/{sound_id}", api_sounds_delete)
+    app.router.add_post(admin + "/api/devices/{id}/sounds/{sound_id}/play", api_sounds_play)
+    app.router.add_post(admin + "/api/devices/{id}/sounds/{sound_id}/select", api_sounds_select)
 
     # --- BLE accessories. Pairing lives here because it lives in the cloud:
     # the device pulls a list and scans for exactly those MACs, and no firmware
     # has any way to report a newly-found accessory upward. We are the cloud.
-    app.router.add_get("/api/ble", api_ble_accessories)
-    app.router.add_post("/api/ble", api_ble_accessories)
-    app.router.add_post("/api/ble/import", api_ble_import)
-    app.router.add_delete("/api/ble/{id}", api_ble_delete)
-    app.router.add_post("/api/ble/{id}/command", api_ble_command)
-    app.router.add_post("/api/ble/{id}/poll", api_ble_poll)
+    app.router.add_get(admin + "/api/ble", api_ble_accessories)
+    app.router.add_post(admin + "/api/ble", api_ble_accessories)
+    app.router.add_post(admin + "/api/ble/import", api_ble_import)
+    app.router.add_delete(admin + "/api/ble/{id}", api_ble_delete)
+    app.router.add_post(admin + "/api/ble/{id}/command", api_ble_command)
+    app.router.add_post(admin + "/api/ble/{id}/poll", api_ble_poll)
 
     # --- patchers (on-device binary patches) ---
-    app.router.add_get("/api/devices/{id}/patcher", api_patcher_status)
-    app.router.add_post("/api/devices/{id}/patcher", api_patcher_apply)
+    app.router.add_get(admin + "/api/devices/{id}/patcher", api_patcher_status)
+    app.router.add_post(admin + "/api/devices/{id}/patcher", api_patcher_apply)
 
     # --- settings ---
-    app.router.add_get("/api/settings", api_settings)
-    app.router.add_post("/api/settings", api_settings)
-    app.router.add_get("/api/blocked", api_blocked)
-    app.router.add_get("/api/retention", api_retention)
-    app.router.add_post("/api/retention", api_retention)
+    app.router.add_get(admin + "/api/settings", api_settings)
+    app.router.add_post(admin + "/api/settings", api_settings)
+    app.router.add_get(admin + "/api/blocked", api_blocked)
+    app.router.add_get(admin + "/api/retention", api_retention)
+    app.router.add_post(admin + "/api/retention", api_retention)
 
     # --- live log (ring buffer poll + WebSocket stream) ---
-    app.router.add_get("/api/events", api_events)
-    app.router.add_get("/api/ws", api_ws)
+    app.router.add_get(admin + "/api/events", api_events)
+    app.router.add_get(admin + "/api/ws", api_ws)
 
     # --- capture browser ---
-    app.router.add_get("/api/capture", api_capture_list)
-    app.router.add_get("/api/capture/{name}", api_capture_read)
-    app.router.add_delete("/api/capture/{name}", api_capture_delete)
-    app.router.add_get("/api/capture/{name}/download", api_capture_download)
+    app.router.add_get(admin + "/api/capture", api_capture_list)
+    app.router.add_get(admin + "/api/capture/{name}", api_capture_read)
+    app.router.add_delete(admin + "/api/capture/{name}", api_capture_delete)
+    app.router.add_get(admin + "/api/capture/{name}/download", api_capture_download)
 
     # --- device logs (uploaded by the device itself). Literal before dynamic,
     # so `/api/devicelogs` is not swallowed by the catch-all path pattern.
-    app.router.add_get("/api/devicelogs", api_device_logs)
-    app.router.add_get("/api/devicelogs/{path:.*}", api_device_log_read)
+    app.router.add_get(admin + "/api/devicelogs", api_device_logs)
+    app.router.add_get(admin + "/api/devicelogs/{path:.*}", api_device_log_read)
 
     # --- timeline + media. The thumb route is registered first because
     # `{path:.*}` would otherwise swallow `thumb/...` as a media path.
-    app.router.add_get("/api/timeline", api_timeline)
+    app.router.add_get(admin + "/api/timeline", api_timeline)
     # Registered after the static "/api/events": aiohttp resolves a literal
     # path before a dynamic one, so this cannot shadow the hub's event list.
-    app.router.add_get("/api/timeline/{id}", api_event_detail)
-    app.router.add_get("/api/media/thumb/{path:.*}", api_media_thumb)
-    app.router.add_get("/api/media/{path:.*}", api_media_file)
+    app.router.add_get(admin + "/api/timeline/{id}", api_event_detail)
+    app.router.add_get(admin + "/api/media/thumb/{path:.*}", api_media_thumb)
+    app.router.add_get(admin + "/api/media/{path:.*}", api_media_file)
 
     # --- pets ---
-    app.router.add_get("/api/pets", api_pets_list_create)
-    app.router.add_post("/api/pets", api_pets_list_create)
+    app.router.add_get(admin + "/api/pets", api_pets_list_create)
+    app.router.add_post(admin + "/api/pets", api_pets_list_create)
     # Before "/api/pets/{id}", or the literal segment is swallowed by the
     # dynamic one and every request lands in api_pet_detail with id="unbound".
-    app.router.add_get("/api/pets/unbound", api_pets_unbound)
-    app.router.add_post("/api/pets/import", api_pets_import)
-    app.router.add_get("/api/pets/{id}", api_pet_detail)
-    app.router.add_post("/api/pets/{id}", api_pet_detail)
-    app.router.add_delete("/api/pets/{id}", api_pet_detail)
-    app.router.add_get("/api/pets/{id}/faces", api_pet_faces)
-    app.router.add_post("/api/pets/{id}/faces", api_pet_faces)
-    app.router.add_delete("/api/pets/{id}/faces/{face_id}", api_pet_face_detail)
-    app.router.add_get("/api/pets/{id}/faces/{face_id}/photo", api_pet_face_photo)
+    app.router.add_get(admin + "/api/pets/unbound", api_pets_unbound)
+    app.router.add_post(admin + "/api/pets/import", api_pets_import)
+    app.router.add_get(admin + "/api/pets/{id}", api_pet_detail)
+    app.router.add_post(admin + "/api/pets/{id}", api_pet_detail)
+    app.router.add_delete(admin + "/api/pets/{id}", api_pet_detail)
+    app.router.add_get(admin + "/api/pets/{id}/faces", api_pet_faces)
+    app.router.add_post(admin + "/api/pets/{id}/faces", api_pet_faces)
+    app.router.add_delete(admin + "/api/pets/{id}/faces/{face_id}", api_pet_face_detail)
+    app.router.add_get(admin + "/api/pets/{id}/faces/{face_id}/photo", api_pet_face_photo)
 
     # --- authenticated, guardrail-protected `/api/v1/*` for MCP & scripts ---
     app.router.add_get("/api/v1/health", api_v1_health)
@@ -421,6 +429,10 @@ async def handle_versioned_js(request: web.Request) -> web.StreamResponse:
     if not path.endswith(".js") or not os.path.isfile(path):
         return web.json_response({"error": "not found"}, status=404)
     return web.FileResponse(path)
+
+
+async def _redirect_admin(request: web.Request) -> web.Response:
+    raise web.HTTPFound("/admin/")
 
 
 async def handle_index(request: web.Request) -> web.Response:

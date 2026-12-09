@@ -280,6 +280,9 @@ class Config:
     #: cookie or the Bearer `api_token`, which is what lets Caddy's
     #: `basic_auth` come off. Empty = no sign-in (HA Ingress / LAN installs).
     portal_password: str = ""
+    #: Serve the web portal at `/` and move the stock panel to `/admin/`.
+    #: Off by default, so HA Ingress (which opens `/`) still shows the panel.
+    portal_root: bool = False
     allowed_devices: str = ""
     public_url: str = ""
     go2rtc_api_listen: str = "127.0.0.1:1984"

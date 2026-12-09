@@ -228,7 +228,7 @@ def _public_media_url(public_url: str, rel_path: str | None) -> str | None:
     if not public_url or not rel_path:
         return None
     encoded = quote(rel_path.lstrip("/"), safe="/")
-    return f"{public_url.rstrip('/')}/api/media/{encoded}"
+    return f"{public_url.rstrip('/')}/api/v1/media/{encoded}"
 
 
 def _live_stream_info(d: Device, go2rtc: Any, public_url: str) -> dict[str, Any]:
