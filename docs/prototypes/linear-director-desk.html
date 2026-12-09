@@ -80,6 +80,7 @@
     .sidebar { background: var(--sidebar); border-right: 1px solid var(--border); display: flex; flex-direction: column; padding: 12px 10px; gap: 16px; overflow-y: auto; }
     .main { overflow-y: auto; min-width: 0; }
     .page { padding: 20px 24px 96px; display: flex; flex-direction: column; gap: 16px; max-width: 1680px; }
+    .page.cams { max-width: none; padding-top: 14px; gap: 12px; }
     .page-head h1 { font-size: 15px; font-weight: 600; }
     .ws { padding: 4px 6px; }
     .ws-mark { width: 20px; height: 20px; border-radius: var(--r-sm); background: var(--primary-bg); color: var(--primary-fg); display: grid; place-items: center; font-weight: 700; font-size: 11px; }
@@ -133,9 +134,17 @@
     .banner.err { background: var(--err-bg); border-color: var(--err-border); color: var(--err); }
 
     /* ---- Camera tiles ---------------------------------------------------- */
-    .cam-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
-    .cam-grid.focused { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); grid-template-rows: auto auto; align-items: start; }
-    .cam-grid.focused .cam.is-focus { grid-row: 1 / span 2; }
+    /* Camera-forward landing page: the grid owns the first screen. fitCams() picks the
+       column count that makes the tiles as large as possible while every camera still
+       fits above the fold, so it scales from 1 feed to a wall of them. */
+    .cam-grid { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; }
+    .cam-grid > .cam { width: var(--tile-w, 100%); flex: none; }
+    .cam-grid.focused { display: grid; }
+    .cam-grid.focused > .cam { width: auto; }
+    .cam-grid.focused .side { display: flex; flex-direction: column; gap: 12px; overflow-y: auto; }
+    .cam-grid.focused .side > .cam { flex: none; }
+    .cam-grid.focused > .cam .well { aspect-ratio: auto; height: var(--focus-h, 480px); }
+    .cam-grid.focused { grid-template-columns: minmax(0, 1fr) clamp(220px, 22%, 340px); align-items: start; }
     .cam { background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-lg); overflow: hidden; display: flex; flex-direction: column; min-width: 0; container-type: inline-size; }
     /* Small tiles (focus-mode side column, narrow windows) drop the secondary HUD
        pill and give the name its own line instead of letting anything collide. */
@@ -146,7 +155,7 @@
     /* Matte monitor well. Feeds are CONTAINED, never cropped (§3.2). */
     .well { position: relative; background: var(--well); aspect-ratio: 16 / 9; display: flex; justify-content: center; overflow: hidden; }
     .well.sq { aspect-ratio: 1 / 1; max-height: 520px; width: 100%; }
-    .feed { height: 100%; max-width: 100%; position: relative; }
+    .feed { height: 100%; max-width: 100%; max-height: 100%; position: relative; align-self: center; }
     .feed.a11 { aspect-ratio: 1 / 1; }
     .feed.a169 { aspect-ratio: 16 / 9; }
     .feed svg { width: 100%; height: 100%; }
@@ -371,7 +380,7 @@
       clip: null, // { id, pos, playing }
       petWindow: 7,
       toast: null,
-      proto: { open: false, fast: false, transport: 'http' },
+      proto: { open: false, fast: false, transport: 'http', extra: [] },
       log: [
         { id: 'e1', dev: 'w7h', pet: 'Pebble', title: 'Drinking visit', time: '23:04', dur: 24, meta: 'Local MP4', waste: 0, clip: true },
         { id: 'e2', dev: 't5', pet: 'Pebble', title: 'Litter visit · auto-cleaned', time: '22:42', dur: 78, meta: '4.62 kg · 2 waste photos', waste: 2, clip: true },
@@ -431,7 +440,8 @@
       S.log.unshift({ id: 'c' + ++uid, dev, pet: null, title, time: `${pad(d.getHours())}:${pad(d.getMinutes())}`, dur: 0, meta, waste: 0, clip: false });
     }
     const camState = (id) => { const c = S.cams[id]; return !c.online ? 'offline' : !c.available && c.mode !== 'paused' ? 'unavailable' : c.mode; };
-    const liveCount = () => ORDER.filter((id) => ['live', 'connecting'].includes(camState(id))).length;
+    const camIds = () => [...ORDER, ...S.proto.extra];
+    const liveCount = () => camIds().filter((id) => ['live', 'connecting'].includes(camState(id))).length;
 
     // EVERY path into live goes through `connecting` for go2rtc's ~6s cooldown, with
     // the last snapshot kept on screen underneath (§3.1).
@@ -501,6 +511,7 @@
 
     // ---------------------------------------------------------------- camera art (placeholder pictures)
     function cameraArt(id) {
+      id = DEVICES[id].art || id;
       const g = 'g' + ++uid;
       const defs = `<defs><radialGradient id="${g}" cx="50%" cy="38%" r="66%"><stop offset="0%" stop-color="#27292e"/><stop offset="100%" stop-color="#0b0c0e"/></radialGradient></defs>`;
       if (id === 't5') {
@@ -675,12 +686,16 @@
     function camerasView() {
       const n = liveCount();
       const pets = ['all', ...S.pets.map((p) => p.name)];
-      return `<div class="page">
+      const ids = camIds();
+      const grid = S.focusCam
+        ? `${camTile(S.focusCam, 'grid')}<div class="side">${ids.filter((i) => i !== S.focusCam).map((id) => camTile(id, 'grid')).join('')}</div>`
+        : ids.map((id) => camTile(id, 'grid')).join('');
+      return `<div class="page cams">
         <header class="page-head row between wrap">
-          <div><h1>Cameras</h1><p class="t2">${n ? `${n} live stream${n > 1 ? 's' : ''}` : 'No live streams'} · each live stream uses about 82% of that camera’s CPU, so nothing goes live until you start it.</p></div>
+          <div class="row wrap" style="gap:10px"><h1>Cameras</h1><span class="t2">${n ? `${n} live` : 'No live streams'} · a live stream uses about 82% of that camera’s CPU, so nothing goes live until you start it.</span></div>
           ${S.focusCam ? `<button type="button" class="btn" data-act="cam-focus" data-arg="${S.focusCam}">${ic('shrink', 12)}Back to multi-feed</button>` : ''}
         </header>
-        <div class="cam-grid ${S.focusCam ? 'focused' : ''}">${(S.focusCam ? [S.focusCam, ...ORDER.filter((i) => i !== S.focusCam)] : ORDER).map((id) => camTile(id, 'grid')).join('')}</div>
+        <div class="cam-grid ${S.focusCam ? 'focused' : ''}" id="cam-grid">${grid}</div>
         <section class="panel" aria-label="Activity">
           <div class="panel-head wrap">
             <h2>Activity · today</h2>
@@ -971,6 +986,7 @@
           ${sw('Feed cap reached (8/8)', 'cap', capStatus().remaining === 0)}
           ${sw('Device on MQTT (no heartbeat wait)', 'mqtt', S.proto.transport === 'mqtt')}
           ${sw('Fast heartbeat (2.5s)', 'fast', S.proto.fast)}
+          <label>Extra demo cameras<span class="row"><button type="button" class="btn icon" data-act="proto" data-arg="cam-less" aria-label="Fewer demo cameras" ${S.proto.extra.length ? '' : 'disabled'}>${ic('minus', 12)}</button><span class="mono">${S.proto.extra.length}</span><button type="button" class="btn icon" data-act="proto" data-arg="cam-more" aria-label="More demo cameras" ${S.proto.extra.length < 9 ? '' : 'disabled'}>${ic('plus', 12)}</button></span></label>
           <button type="button" class="btn" data-act="proto" data-arg="gate">Preview phone handoff gate</button></div>` : ''}
         <button type="button" class="btn" data-act="proto" data-arg="open" aria-expanded="${S.proto.open}">Prototype</button></div>`;
     }
@@ -1001,6 +1017,7 @@
       $('#root').innerHTML = S.gate ? gateHTML() : `<div class="app">${sidebar()}<main class="main" id="main">${S.route.view === 'device' ? deviceView(S.route.dev) : S.route.view === 'pets' ? petsView() : camerasView()}</main></div>`;
       if ($('#main')) $('#main').scrollTop = top;
       document.title = `${S.route.view === 'device' ? DEVICES[S.route.dev].short : S.route.view === 'pets' ? 'Pets' : 'Cameras'} · PetKit`;
+      fitCams();
       renderFloat(fid, caret);
     }
     function renderFloat(fid, caret) {
@@ -1017,6 +1034,36 @@
         if (caret && target.setSelectionRange) target.setSelectionRange(caret[0], caret[1]);
       }
       tick();
+    }
+    // Largest tile that still shows EVERY camera on the first screen. For each
+    // possible column count, the tile is limited either by width or by the height
+    // left per row; keep the count that gives the widest tile. A slice of the
+    // Activity panel is left peeking so it is obvious there is more below.
+    function fitCams() {
+      const grid = $('#cam-grid'), main = $('#main');
+      if (!grid || !main) return;
+      const GAP = 12, PEEK = 64, MIN = 260;
+      const W = grid.clientWidth;
+      const top = grid.getBoundingClientRect().top - main.getBoundingClientRect().top + main.scrollTop;
+      const H = Math.max(240, main.clientHeight - top - PEEK);
+      const foot = ($('.cam-foot', grid) || { offsetHeight: 46 }).offsetHeight + 2;
+      if (S.focusCam) {
+        grid.style.setProperty('--focus-h', Math.max(220, H - foot) + 'px');
+        const side = $('.side', grid);
+        if (side) side.style.maxHeight = H + 'px';
+        return;
+      }
+      const n = grid.children.length;
+      let best = 0;
+      for (let cols = 1; cols <= n; cols++) {
+        const rows = Math.ceil(n / cols);
+        const byW = (W - GAP * (cols - 1)) / cols;
+        const byH = (((H - GAP * (rows - 1)) / rows) - foot) * (16 / 9);
+        best = Math.max(best, Math.min(byW, byH));
+      }
+      // Never shrink below a usable tile: past that point the grid scrolls instead.
+      if (best < MIN) { const cols = Math.max(1, Math.floor((W + GAP) / (MIN + GAP))); best = (W - GAP * (cols - 1)) / cols; }
+      grid.style.setProperty('--tile-w', Math.floor(best) + 'px');
     }
     function placePopover() {
       const pop = $('#popover');
@@ -1178,6 +1225,13 @@
         if (k === 'cap') { const c = capStatus(); if (c.remaining) S.feedLog.push({ at: Date.now(), n: c.remaining }); else S.feedLog = S.feedLog.slice(0, 1); }
         if (k === 'mqtt') S.proto.transport = S.proto.transport === 'mqtt' ? 'http' : 'mqtt';
         if (k === 'fast') S.proto.fast = !S.proto.fast;
+        if (k === 'cam-more') {
+          const id = 'x' + (S.proto.extra.length + 1), sq = S.proto.extra.length % 2 === 1;
+          DEVICES[id] = { id, name: `Demo camera ${S.proto.extra.length + 4}`, short: `Camera ${S.proto.extra.length + 4}`, kind: 'Camera', room: 'Demo', aspect: sq ? 'a11' : 'a169', res: sq ? '1056×1056' : '1280×720', art: sq ? 't5' : 'd4sh' };
+          S.cams[id] = { mode: 'snapshot', muted: true, snapAt: BASE - 5 * 60e3, available: true, online: true };
+          S.proto.extra.push(id);
+        }
+        if (k === 'cam-less') { const id = S.proto.extra.pop(); if (S.focusCam === id) S.focusCam = null; }
         if (k === 'gate') { S.gate = true; S.proto.open = false; }
         render();
       },
@@ -1300,7 +1354,7 @@
       else if (k.toLowerCase() === 'p') nav('pets');
     });
     window.addEventListener('popstate', () => { S.route = parseHash(); S.popover = null; S.dialog = null; render(); });
-    window.addEventListener('resize', placePopover);
+    window.addEventListener('resize', () => { fitCams(); placePopover(); });
 
     // ---------------------------------------------------------------- boot
     // Phones get the app handoff gate instead of a squeezed desktop layout (§1).
