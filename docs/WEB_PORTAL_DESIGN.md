@@ -1,0 +1,44 @@
+# PetKit Cloud Web Portal & iOS Design Direction
+
+Locked-in product, visual, and architecture spec for `https://petkit.jackh.cloud` (Phase 1: Desktop Web Portal) and the companion SwiftUI app (Phase 2: iPhone 18 Pro & iPhone Duo via TestFlight).
+
+---
+
+## 1. Visual Language & Split Between Web and iOS
+
+- **Desktop Web Portal (`https://petkit.jackh.cloud`):**
+  - **Linear × Raycast** dark obsidian aesthetic (`#08090A` canvas, `#0C0D0F` sidebar, `rgba(255,255,255,0.03)` flat panels, crisp `1px solid rgba(255,255,255,0.075)` hairlines, tight `8px–12px` radii, crisp `1.5px` monochrome SVG icons, tabular monospace for timestamps/weights/telemetry/shortcuts).
+  - **Restrained smoked Liquid Glass** (`backdrop-filter: blur(22px) saturate(145%)` with etched `1px` top specular sheen) reserved **strictly for elevated floating surfaces**: video HUD pills, `@base-ui/react` Popovers/Menus/Dialogs, and the `⌘K` Command Palette.
+  - **No** rainbow meshes, **no** bubbly cards, **no** candy-colored buttons. High-contrast monochrome primary CTA (`#F3F4F6` on `#08090A`) and surgical semantic color only on status dots and safety warnings (live green, cat-inside/queued amber, error red).
+  - **Component library:** React + TypeScript + Vite + **`@base-ui/react`** (headless accessible Tabs, Popover, Menu, Select, Dialog, Switch, Progress) compiled into static assets via a multi-stage Node builder in `addon/Dockerfile` — zero Node runtime or RAM overhead in the production Python Alpine container.
+  - **Mobile browsers:** No mobile web layout bloat — phone browsers see a lightweight **iOS Native App / TestFlight Handoff Gate** (with a `sessionStorage`-persisted `"Continue to Desktop Web"` escape hatch; skips desktop-class iPadOS Safari).
+- **Native iOS App (Phase 2 — TestFlight):**
+  - Native SwiftUI iOS 27 **Liquid Glass** for base iOS controls (`TabView`, navigation bars, sheets, glass controls), adaptive compact layout on **iPhone 18 Pro** and dual-pane `NavigationSplitView` on unfolded **iPhone Duo**, authenticated via Keychain Bearer token and native `AVPlayer` HLS (`/api/v1/live/{id}/stream.m3u8`).
+
+---
+
+## 2. Information Architecture (Desktop Web)
+
+### Sidebar (`220px` Linear Rail)
+- Workspace header (`PetKit · local` + live device count + WebSocket indicator)
+- `⌘K` Quick Action / Command Palette trigger (keyboard shortcuts: `⌘K`, `1`/`2`/`3` jump to devices, `C` Cameras, `P` Pets)
+- **Primary Views:**
+  - **`Cameras`** — **Pure multi-camera video feed + activity timeline + scrubber**, completely unlinked from device actuation controls:
+    - Multi-feed monitoring on one page (all 3 cameras visible simultaneously, with per-camera `Live MSE` / `Pause` toggles and honest `Snapshot` badges so embedded camera CPU (~82% per live stream) stays under the user's explicit control, plus `1:1` `contain` framing for PuroBot `1056×1056` and `16:9` for YumShare/EverSweet).
+    - Click any camera to expand/focus or stay in multi-feed mode.
+    - Unified **3-lane 24-hour activity scrubber** (one lane per device, zero overlapping markers) + filterable **Activity Timeline** (`All | PuroBot | YumShare | EverSweet` + pet filter) with inline local MP4 playback (HTTP Range scrubbing) and attached **Waste Photo** lightbox (`@base-ui/react/dialog`).
+  - **`Pets`** — Multi-day Pet Health & NPU Face Registry (`7d / 14d / 30d` window, weight min/avg/max/latest + trend sparklines, toilet/meal/drink counts, Pet CRUD, JPEG reference mugshot upload, and `"Import from PetKit"` button).
+- **Devices Section (Dedicated Full-Functionality Page per Device):**
+  - **`1 · PuroBot Max Pro 2`** (`/devices/{id}`) — Full litter box workspace: `1:1` camera view, live telemetry (`Litter Weight`, `Waste Bin`, `Cat Inside`, `N60 Spray`, `Wi-Fi RSSI`, `Uptime`), **Cat-Inside `409` motor lock**, Clean / Deodorize / Level / Light / Pause / Resume / Reset actions with confirmation + ~15s HTTP heartbeat queue state, schedule editor (timed clean/deodorize + Do Not Disturb windows), and device-scoped visit history + waste photos.
+  - **`2 · YumShare Dual-Hopper 2`** (`/devices/{id}`) — Full feeder workspace: `16:9` camera view, live telemetry (`Hopper 1 OK/Empty`, `Hopper 2 OK/Empty`, `Bowl Surplus Index` unitless, `DC Voltage`, `Wi-Fi RSSI`), **Dual-Hopper Dispense (`H1 0–3` + `H2 0–3`, max 3/call)** with **rolling 6h safety cap (`X/8` + `reset_in_sec`)** and ~15s heartbeat pending lock, weekly meal schedule editor, deferred one-off feeds, and device-scoped feeding clips.
+  - **`3 · EverSweet Ultra AI`** (`/devices/{id}`) — Full fountain workspace: `16:9` camera view, live telemetry (`Clean Tank`, `Waste Tank`, `Tray Full`, `Pump / Refill / Flush / Disinfecting`, `Last Drink`, `Wi-Fi RSSI`), **4-mode Flow Selector** (`Do Not Flow`, `Motion`, `Intermittent`, `Continuous` — single queued write), Flush / Refill / Water Change / Pause / Resume with ~15s heartbeat pending lock, schedule editor, and device-scoped drinking clips.
+- **Footer:** Transport indicator (`HTTP heartbeat ~15s` or `MQTT`), **`Admin Console (/admin) ↗`** (preserving full stock `petkit-local` engineering tools: BLE Provisioning, Patchers, Proxy Mode, Traffic Capture, Device Logs), and **`Sign out`**.
+
+---
+
+## 3. Hardware & Safety Invariants (From Pro Systems Review)
+
+1. **Per-camera `live_stream.available` & 6s `tserver` cooldown resilience:** When a camera is unpatched (or offline), show its latest decrypted VPS snapshot + instant 1-click latest MP4 clip playback with zero broken-stream UI. When switching/enabling live MSE, keep the latest snapshot visible under a `Connecting MSE…` state across `go2rtc`'s 6-second reconnect cooldown.
+2. **Never crop camera feeds (`contain`, never `cover`):** `PuroBot T5` is `1056×1056` (`1:1`), `YumShare D4SH` and `EverSweet W7H` are `16:9` (`1280×720`). Preserve full aspect ratios cleanly inside matte `#050506` monitor wells.
+3. **Honest `--no-mqtt` (~15s HTTP heartbeat) actuation feedback:** Confirmation popovers on physical actuation + `Queued (next heartbeat ~15s)` lock state so users never accidentally double-feed or double-clean while waiting for the next poll.
+4. **Dual authentication:** Replace Caddy `basic_auth` on `petkit.jackh.cloud` with app-level dual auth — HMAC-SHA256 `HttpOnly; Secure; SameSite=Lax` cookie (`petkit_session`, 30-day TTL) for browser sessions on `/` and `/admin/`, plus `Authorization: Bearer <api_token>` on `/api/v1/*` (including WebSocket `/api/v1/ws` and live streams `/api/v1/live/{id}/*`) for `jackh-mcp` and the native iOS app.
