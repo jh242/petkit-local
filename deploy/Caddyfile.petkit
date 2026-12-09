@@ -8,10 +8,10 @@
 
 petkit.jackh.cloud {
 	# Sign-in is the app's own now (web/portal.py): a password page and an
-	# HttpOnly session cookie, plus the Bearer api_token for scripts. That gate
-	# only exists when PETKIT_PORTAL_PASSWORD_FILE is set in
-	# docker-compose.vps.yml, so set it BEFORE removing an old `basic_auth`
-	# block from here -- without it the panel would be open to anyone.
+	# HttpOnly session cookie, plus the Bearer api_token for scripts. The
+	# password is the existing `.panel_password` (compose bind-mounts it).
+	# The container refuses to start when that file is missing or empty, so
+	# leave any old `basic_auth` block in place until the mount is there.
 
 	# go2rtc MSE/WebSocket live camera streams. go2rtc has no auth of its own,
 	# so every request is first checked against the app's session/Bearer.

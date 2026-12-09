@@ -3,7 +3,8 @@
 # Quick start on the VPS:
 #   cp .env.vps.example .env.vps && $EDITOR .env.vps
 #   openssl rand -hex 32 > api_token && chmod 600 api_token
-#   openssl rand -base64 24 > portal_password && chmod 600 portal_password
+#   # Sign-in reuses .panel_password (mode 600), the plaintext behind the
+#   # existing Caddy basic_auth hash. Do not create a second password file.
 #   mkdir -p data media
 #   docker compose -f docker-compose.vps.yml --env-file .env.vps up -d --build
 #
@@ -25,10 +26,10 @@ services:
       #   openssl rand -hex 32 > api_override_token && chmod 600 api_override_token
       # then uncomment this line and the matching volume below.
       # PETKIT_API_OVERRIDE_TOKEN_FILE: /run/secrets/petkit_api_override_token
-      # The web portal's sign-in password.
-      # Required once Caddy's basic_auth is gone: it gates the portal, the
-      # stock panel and, through forward_auth, the live streams.
-      PETKIT_PORTAL_PASSWORD_FILE: /run/secrets/petkit_portal_password
+      # The web portal's sign-in password: the plaintext already in
+      # .panel_password. It gates the portal, the stock panel and, through
+      # forward_auth, the live streams. A missing or empty file refuses startup.
+      PETKIT_PORTAL_PASSWORD_FILE: /run/secrets/petkit_panel_password
       # The portal at https://petkit.jackh.cloud/, the stock panel at /admin/.
       PETKIT_PORTAL_ROOT: "1"
       PETKIT_ALLOWED_DEVICES: ${PETKIT_ALLOWED_DEVICES:-}
@@ -49,7 +50,7 @@ services:
       - ./data:/data
       - ./media:/media/petkit
       - ./api_token:/run/secrets/petkit_api_token:ro
-      - ./portal_password:/run/secrets/petkit_portal_password:ro
+      - ./.panel_password:/run/secrets/petkit_panel_password:ro
       # - ./api_override_token:/run/secrets/petkit_api_override_token:ro
     networks:
       - default

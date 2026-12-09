@@ -8,16 +8,17 @@ cat-inside lock, no destructive actions) holds for it too.
 
 Authentication is the design doc's "dual auth" (WEB_PORTAL_DESIGN.md §3.4):
 
-* A browser signs in with `portal_password` and gets `petkit_session`, an
-  HMAC-signed, HttpOnly, SameSite=Lax cookie with a 30-day lifetime.
+* A browser signs in with the panel password and gets `petkit_session`, an
+  HMAC-signed, HttpOnly, SameSite=Lax cookie with a 30-day lifetime. On the
+  VPS that password is the plaintext already in `.panel_password`.
 * Scripts and `jackh-mcp` keep using `Authorization: Bearer <api_token>`.
 
-When `portal_password` is set, EVERY route on the web port except the sign-in
-itself, the SPA's static shell and `/api/v1/health` requires one of the two.
-That covers the stock panel at `/` (the portal's "Admin Console") as well,
-which is what lets the reverse proxy drop its own `basic_auth`. With no
-password configured — an HA Ingress or LAN install — nothing here changes how
-the panel is reached.
+When the password is set (`portal_password`), EVERY route on the web port
+except the sign-in itself, the SPA's static shell and `/api/v1/health`
+requires one of the two. That covers the stock panel at `/` (the portal's
+"Admin Console") as well, which is what lets the reverse proxy drop its own
+`basic_auth`. With no password configured — an HA Ingress or LAN install —
+nothing here changes how the panel is reached.
 
 A browser session is a person, so it may use the cat-inside override when the
 override secret is configured (`web/api/v1.py::_check_override`); a Bearer

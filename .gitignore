@@ -21,6 +21,8 @@ data/
 .env.vps
 api_token
 api_override_token
+# VPS panel plaintext (Caddy basic_auth and the portal sign-in). Never commit it.
+.panel_password
 portal_password
 media/
 

@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import tempfile
 import time
+from pathlib import Path
 
 from aiohttp.test_utils import TestClient, TestServer
 
@@ -221,18 +222,100 @@ async def test_device_list_carries_queue_and_transport():
         await c.close()
 
 
-def test_portal_password_file_fails_closed(monkeypatch, tmp_path):
-    """A missing password file must stop startup, not start an open panel."""
-    import pytest
-
+def _build(tmp_path, *extra_args):
     from petkit_local.main.cli import build_config, parse_args
 
+    return build_config(parse_args(["--no-ha", "--data-dir", str(tmp_path), *extra_args]))
+
+
+def test_portal_password_file_fails_closed(monkeypatch, tmp_path):
+    """A missing, empty, or directory password file must stop startup."""
+    import pytest
+
+    monkeypatch.delenv("PETKIT_PORTAL_ROOT", raising=False)
+    monkeypatch.delenv("PETKIT_PORTAL_PASSWORD", raising=False)
     monkeypatch.setenv("PETKIT_PORTAL_PASSWORD_FILE", str(tmp_path / "nope"))
     with pytest.raises(SystemExit):
-        build_config(parse_args(["--no-ha", "--data-dir", str(tmp_path)]))
-    (tmp_path / "pw").write_text("s3cret\n")
-    monkeypatch.setenv("PETKIT_PORTAL_PASSWORD_FILE", str(tmp_path / "pw"))
-    assert build_config(parse_args(["--no-ha", "--data-dir", str(tmp_path)])).portal_password == "s3cret"
+        _build(tmp_path)
+    # Docker turns a bind mount of a missing file into an empty directory.
+    missing = tmp_path / "mount"
+    missing.mkdir()
+    monkeypatch.setenv("PETKIT_PORTAL_PASSWORD_FILE", str(missing))
+    with pytest.raises(SystemExit):
+        _build(tmp_path)
+    blank = tmp_path / "pw"
+    blank.write_text("  \n")
+    monkeypatch.setenv("PETKIT_PORTAL_PASSWORD_FILE", str(blank))
+    with pytest.raises(SystemExit):
+        _build(tmp_path)
+    blank.write_text("s3cret\n")
+    cfg = _build(tmp_path)
+    assert cfg.portal_password == "s3cret"
+    # The Bearer token is loaded beside the password, unchanged.
+    monkeypatch.setenv("PETKIT_API_TOKEN", "bearer-token")
+    assert _build(tmp_path).api_token == "bearer-token"
+
+
+def test_portal_root_defaults_to_existing_panel_password(monkeypatch, tmp_path):
+    """The public layout signs in with `.panel_password`, and stops if it is unusable."""
+    import pytest
+
+    from petkit_local.main import cli
+
+    panel = tmp_path / ".panel_password"
+    monkeypatch.setattr(cli, "PANEL_PASSWORD_FILE", str(panel))
+    monkeypatch.delenv("PETKIT_PORTAL_PASSWORD_FILE", raising=False)
+    monkeypatch.delenv("PETKIT_PORTAL_PASSWORD", raising=False)
+    monkeypatch.setenv("PETKIT_PORTAL_ROOT", "1")
+
+    with pytest.raises(SystemExit):
+        _build(tmp_path)
+    panel.write_text("\n")
+    with pytest.raises(SystemExit):
+        _build(tmp_path)
+    panel.write_text("panel-secret\n")
+    cfg = _build(tmp_path)
+    assert cfg.portal_password == "panel-secret"
+    assert cfg.portal_root is True
+    # The flag is the same switch as the env var compose sets.
+    monkeypatch.delenv("PETKIT_PORTAL_ROOT", raising=False)
+    cfg = _build(tmp_path, "--portal-root")
+    assert cfg.portal_password == "panel-secret"
+    assert cfg.portal_root is True
+    monkeypatch.setenv("PETKIT_PORTAL_ROOT", "1")
+
+    # An explicit password string still wins, with no password file required.
+    panel.unlink()
+    monkeypatch.delenv("PETKIT_API_TOKEN", raising=False)
+    monkeypatch.setenv("PETKIT_PORTAL_PASSWORD", "from-env")
+    cfg = _build(tmp_path)
+    assert cfg.portal_password == "from-env"
+    assert cfg.api_token == ""
+
+    # An explicit file wins over the default mount.
+    other = tmp_path / "other"
+    other.write_text("other-secret\n")
+    monkeypatch.setenv("PETKIT_PORTAL_PASSWORD_FILE", str(other))
+    assert _build(tmp_path).portal_password == "other-secret"
+
+
+def test_open_install_does_not_require_panel_password(monkeypatch, tmp_path):
+    """HA Ingress / LAN (portal left at /portal/) stays unsigned with no password file."""
+    monkeypatch.delenv("PETKIT_PORTAL_ROOT", raising=False)
+    monkeypatch.delenv("PETKIT_PORTAL_PASSWORD_FILE", raising=False)
+    monkeypatch.delenv("PETKIT_PORTAL_PASSWORD", raising=False)
+    cfg = _build(tmp_path)
+    assert cfg.portal_password == ""
+    assert cfg.portal_root is False
+
+
+def test_vps_compose_mounts_existing_panel_password():
+    """The deploy pack reuses `.panel_password` and does not add a second secret."""
+    compose = (Path(__file__).resolve().parents[2] / "docker-compose.vps.yml").read_text()
+    assert "./.panel_password:/run/secrets/petkit_panel_password:ro" in compose
+    assert "PETKIT_PORTAL_PASSWORD_FILE: /run/secrets/petkit_panel_password" in compose
+    assert "portal_password" not in compose
+    assert "openssl rand -base64" not in compose
 
 
 async def test_portal_root_moves_the_panel_to_admin():
