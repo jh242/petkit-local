@@ -572,6 +572,7 @@ function DeviceActions({ dev, detail }: { dev: Device; detail: AdminDevice }) {
         </div>
       </div>
       <ConfirmDialog
+        skip={!act?.destructive}
         open={!!act}
         setOpen={o => !o && setAct(null)}
         title={act ? `${act.name} on ${shortName(dev)}?` : ''}

@@ -101,6 +101,7 @@ function PetRow({ p, reload }: { p: AdminPet; reload: () => void }) {
         }}
       />
       <ConfirmDialog
+        skip
         open={delFace !== null}
         setOpen={o => !o && setDelFace(null)}
         title={`Delete this photo of ${p.name}?`}
@@ -339,6 +340,7 @@ export function PetsAdmin({ onChanged }: { onChanged?: () => void }) {
         </section>
       </div>
       <ConfirmDialog
+        skip
         open={!!importing}
         setOpen={o => !o && setImporting(null)}
         title={importing ? `Import pets from PetKit via ${shortName(importing)}?` : ''}

@@ -1,6 +1,7 @@
 // Small shared pieces for the admin pages: switches, confirm dialogs, errors.
 import { Dialog } from '@base-ui/react/dialog';
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
+import { useStore } from '../store';
 import { ApiError } from '../api';
 
 export const errText = (e: unknown) =>
@@ -42,6 +43,7 @@ export function ConfirmDialog({
   go,
   danger,
   typed,
+  skip,
   onConfirm,
 }: {
   open: boolean;
@@ -51,12 +53,24 @@ export function ConfirmDialog({
   go: string;
   danger?: boolean;
   typed?: string;
+  /** Act on open without asking: for the routine, recoverable actions. */
+  skip?: boolean;
   onConfirm: () => Promise<unknown> | void;
 }) {
+  const { say } = useStore();
+  useEffect(() => {
+    if (!skip || !open) return;
+    setOpen(false);
+    Promise.resolve()
+      .then(onConfirm)
+      .catch(ex => say('err', errText(ex)));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [skip, open]);
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const ready = !typed || text.trim() === typed;
+  if (skip) return null;
   return (
     <Dialog.Root
       open={open}

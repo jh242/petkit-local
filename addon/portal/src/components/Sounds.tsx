@@ -146,6 +146,7 @@ export function SoundsPanel({ dev, detail }: { dev: Device; detail: AdminDevice 
         {full && <span className="t3">Delete one to add another.</span>}
       </div>
       <ConfirmDialog
+        skip
         open={!!del}
         setOpen={o => !o && setDel(null)}
         title={`Delete ${del?.name || 'this sound'}?`}

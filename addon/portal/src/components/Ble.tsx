@@ -157,6 +157,7 @@ function Accessory({
         </div>
       )}
       <ConfirmDialog
+        skip
         open={unpair}
         setOpen={setUnpair}
         title={`Unpair ${a.serial_number || a.name}?`}
@@ -346,6 +347,7 @@ export function BlePanel({ dev }: { dev: Device }) {
         <PairForm parent={dev} onDone={load} />
       </div>
       <ConfirmDialog
+        skip
         open={ask}
         setOpen={setAsk}
         title="Import accessories from PetKit?"

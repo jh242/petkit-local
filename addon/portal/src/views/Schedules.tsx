@@ -187,6 +187,7 @@ function OneOffFeeds({ d, dual }: { d: Device; dual: boolean }) {
         </form>
       </EditorDialog>
       <ConfirmDialog
+        skip
         open={!!del}
         setOpen={o => !o && setDel(null)}
         title="Cancel this one-off feed?"
