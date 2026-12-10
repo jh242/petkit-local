@@ -275,6 +275,15 @@ class Config:
     #: `api_token` so an agent holding the Bearer token cannot bypass it.
     #: Empty disables the override entirely.
     api_override_token: str = ""
+    #: Password for the web portal's sign-in page (`web/portal.py`). On the VPS
+    #: this is the plaintext already stored in `.panel_password`, the same
+    #: password Caddy's basic_auth hash was generated from. When set, every
+    #: page and API on the web port requires either a `petkit_session` cookie
+    #: or the Bearer `api_token`. Empty = no sign-in (HA Ingress / LAN installs).
+    portal_password: str = ""
+    #: Serve the web portal at `/` and move the stock panel to `/admin/`.
+    #: Off by default, so HA Ingress (which opens `/`) still shows the panel.
+    portal_root: bool = False
     allowed_devices: str = ""
     public_url: str = ""
     go2rtc_api_listen: str = "127.0.0.1:1984"

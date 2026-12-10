@@ -21,7 +21,15 @@ data/
 .env.vps
 api_token
 api_override_token
+# VPS panel plaintext (Caddy basic_auth and the portal sign-in). Never commit it.
+.panel_password
+portal_password
 media/
+
+# The web portal: dependencies, and its build (made by the Dockerfile, or by
+# `npm run build` in addon/portal for a bare-process run).
+node_modules/
+addon/petkit_local/web/portal_dist/
 
 # Local virtualenv / build artifacts
 .venv/
@@ -49,3 +57,4 @@ uv.lock
 # Real device firmware images for patcher integration tests (multi-MB ELF blobs).
 # Run `pytest --firmware` after populating addon/tests/firmware/ — see the test file.
 addon/tests/firmware/
+*.tsbuildinfo

@@ -4,22 +4,26 @@
 #   petkit-dev.jackh.cloud
 #   petkit-oss.jackh.cloud
 #
-# Generate a Caddy bcrypt password hash for the web panel with:
-#   docker exec caddy-dashboard caddy hash-password --plaintext 'YOUR-STRONG-PASSWORD'
-#
 # Replace YOUR_HOME_PUBLIC_IP with your residential WAN IP (curl -4 ifconfig.me from home).
 
 petkit.jackh.cloud {
-	basic_auth {
-		jack $2a$14$REPLACE_WITH_CADDY_BCRYPT_HASH
-	}
+	# Sign-in is the app's own now (web/portal.py): a password page and an
+	# HttpOnly session cookie, plus the Bearer api_token for scripts. The
+	# password is the existing `.panel_password` (compose bind-mounts it).
+	# The container refuses to start when that file is missing or empty, so
+	# leave any old `basic_auth` block in place until the mount is there.
 
-	# go2rtc MSE/WebSocket live camera streams (sub-second playback in Safari/iOS/Chrome)
+	# go2rtc MSE/WebSocket live camera streams. go2rtc has no auth of its own,
+	# so every request is first checked against the app's session/Bearer.
 	handle_path /live/* {
+		forward_auth 127.0.0.1:8099 {
+			uri /api/v1/auth/check
+		}
 		reverse_proxy 127.0.0.1:1984
 	}
 
-	# PetKit Local web panel + HTTPS Web Bluetooth provisioning
+	# With PETKIT_PORTAL_ROOT=1 the app serves the portal at / and the stock
+	# panel (the portal's Admin Console) at /admin/ itself; no routing here.
 	reverse_proxy 127.0.0.1:8099
 }
 

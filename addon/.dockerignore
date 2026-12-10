@@ -1,0 +1,6 @@
+# The Dockerfile's `portal` stage installs and builds these itself; a host copy
+# would overwrite its node_modules or ship a stale build.
+portal/node_modules
+petkit_local/web/portal_dist
+**/__pycache__
+**/*.pyc

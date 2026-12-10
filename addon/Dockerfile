@@ -35,6 +35,21 @@
 # prevent. Verified by experiment, not assumed.
 ARG TARGETARCH
 
+# ---------------------------------------------------------------------------
+# The web portal (addon/portal: React + TypeScript + Vite + @base-ui/react),
+# compiled to static files here so the shipped image carries no Node runtime.
+#
+# Pinned to BUILDPLATFORM, not the target: the output is plain HTML/JS/CSS and
+# identical on every arch, so the 32-bit ARM build runs this stage natively
+# instead of under emulation. `npm ci` installs exactly package-lock.json.
+# ---------------------------------------------------------------------------
+FROM --platform=$BUILDPLATFORM node:22-alpine AS portal
+WORKDIR /portal
+COPY portal/package.json portal/package-lock.json ./
+RUN npm ci --no-audit --no-fund
+COPY portal/ ./
+RUN npm run build -- --outDir /portal-dist
+
 FROM python:3.12-alpine AS base-amd64
 FROM python:3.12-alpine AS base-arm64
 FROM python:3.12-slim AS base-arm
@@ -122,6 +137,8 @@ RUN set -eux; \
 
 COPY pyproject.toml .
 COPY petkit_local ./petkit_local
+# Served at /portal/ by web/portal.py.
+COPY --from=portal /portal-dist ./petkit_local/web/portal_dist
 
 ENV PYTHONPATH=/opt/petkit-local \
     PYTHONUNBUFFERED=1

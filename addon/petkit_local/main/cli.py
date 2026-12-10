@@ -13,6 +13,12 @@ from pathlib import Path
 from petkit_local.config import Config
 from petkit_local.utils.coerce import to_bool, to_int
 
+# Host file `.panel_password` (mode 600, beside docker-compose.vps.yml) holds
+# the plaintext Caddy's basic_auth hash was generated from. The VPS compose
+# bind-mounts that file here. A missing bind mount shows up as a directory;
+# startup then stops so the portal is never served without a password.
+PANEL_PASSWORD_FILE = "/run/secrets/petkit_panel_password"
+
 
 def _build_parser() -> argparse.ArgumentParser:
     """Every flag the process accepts, in the order `--help` prints them."""
@@ -54,6 +60,14 @@ def _build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--api-override-token-file", default=None,
                         help="Path to file containing the human-only cat-inside override secret "
                              "(env: PETKIT_API_OVERRIDE_TOKEN_FILE, or PETKIT_API_OVERRIDE_TOKEN)")
+    parser.add_argument("--portal-password-file", default=None,
+                        help="Path to the web portal sign-in password. With --portal-root "
+                             "the default is the existing .panel_password mount at "
+                             f"{PANEL_PASSWORD_FILE} "
+                             "(env: PETKIT_PORTAL_PASSWORD_FILE, or PETKIT_PORTAL_PASSWORD)")
+    parser.add_argument("--portal-root", action="store_true",
+                        help="Serve the web portal at / and the stock panel at /admin/ "
+                             "(env: PETKIT_PORTAL_ROOT=1)")
     parser.add_argument("--allowed-devices", default=None,
                         help="Comma-separated allowlist of device IDs, serials, or MACs (env: PETKIT_ALLOWED_DEVICES)")
     parser.add_argument("--public-url", default=None,
@@ -68,6 +82,24 @@ def _build_parser() -> argparse.ArgumentParser:
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     """Parse the command line (the process's own arguments by default)."""
     return _build_parser().parse_args(argv)
+
+
+def _portal_password_from_file(path: str) -> str:
+    """Read a portal password file, or stop the process.
+
+    Fail closed. A compose bind mount of a file that does not exist yet
+    becomes an empty directory, and an empty file is the same hole. Either
+    one would put the panel on the internet once basic_auth is gone.
+    """
+    p = Path(path)
+    text = p.read_text(encoding="utf-8").strip() if p.is_file() else ""
+    if not text:
+        raise SystemExit(
+            f"portal password file {path} is missing or empty. "
+            "On the VPS the sign-in password is the existing .panel_password, "
+            f"mounted at {PANEL_PASSWORD_FILE}. Refusing to start without it."
+        )
+    return text
 
 
 def build_config(args: argparse.Namespace) -> Config:
@@ -135,6 +167,21 @@ def build_config(args: argparse.Namespace) -> Config:
                 config.api_override_token = p.read_text(encoding="utf-8").strip()
         elif os.environ.get("PETKIT_API_OVERRIDE_TOKEN"):
             config.api_override_token = os.environ["PETKIT_API_OVERRIDE_TOKEN"].strip()
+        portal_root = args.portal_root or to_bool(os.environ.get("PETKIT_PORTAL_ROOT"), False)
+        if portal_root:
+            config.portal_root = True
+        # Explicit file, then an explicit password string, then — only for the
+        # public layout — the password already on the VPS. HA Ingress and LAN
+        # leave portal_root off and stay unsigned when nothing is set.
+        portal_file = (args.portal_password_file
+                       or os.environ.get("PETKIT_PORTAL_PASSWORD_FILE") or "").strip()
+        env_password = (os.environ.get("PETKIT_PORTAL_PASSWORD") or "").strip()
+        if portal_file:
+            config.portal_password = _portal_password_from_file(portal_file)
+        elif env_password:
+            config.portal_password = env_password
+        elif portal_root:
+            config.portal_password = _portal_password_from_file(PANEL_PASSWORD_FILE)
         if args.allowed_devices is not None:
             config.allowed_devices = args.allowed_devices.strip()
         elif os.environ.get("PETKIT_ALLOWED_DEVICES"):
