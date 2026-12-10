@@ -80,7 +80,7 @@ options:
   ha_mqtt_user: ""
   ha_mqtt_pass: ""
   log_level: "INFO"
-  offline_timeout: 180
+  offline_timeout: 90
   mqtt_tls: true
   mqtt_tls_port: 443
   mqtt_strict_auth: false

@@ -48,6 +48,8 @@ LIVE_SETTINGS = {
     "proxy_mqtt_bridge": bool,
     "proxy_only": str,
     "capture": bool,
+    "live_always_on": bool,
+    "units": str,
 }
 
 #: Defaults for `LIVE_SETTINGS`, used when the shared config has no value yet.
@@ -65,6 +67,8 @@ LIVE_SETTING_DEFAULTS = {
     "proxy_mqtt_bridge": True,
     "proxy_only": "",
     "capture": False,
+    "live_always_on": False,
+    "units": "metric",
 }
 
 
@@ -121,7 +125,32 @@ def _valid_dns(value: str) -> bool:
 
 #: Extra validation for settings whose value is not just a type. `api_settings`
 #: coerces to bool or str; anything with a narrower domain is checked here.
-LIVE_SETTING_VALIDATORS = {"proxy_upstream": _valid_upstream, "proxy_dns": _valid_dns}
+#: The unit presets a client may be asked to display. See `web/api/v1.py`.
+UNIT_SYSTEMS = ("metric", "us", "ca")
+
+LIVE_SETTING_VALIDATORS = {
+    "proxy_upstream": _valid_upstream,
+    "proxy_dns": _valid_dns,
+    "units": lambda v: v in UNIT_SYSTEMS,
+}
+
+
+def persist_overrides(request: web.Request, changed: dict[str, Any]) -> None:
+    """Merge `changed` into the overrides file so it survives a restart."""
+    path = request.app["cfg"].get("settings_path")
+    if not path:
+        return
+    try:
+        # A damaged overrides file is already dead weight — config.py's
+        # apply_panel_overrides ignores it wholesale on a parse error — so
+        # rewriting it from the current settings is a repair, not data loss.
+        existing = read_json(path, {})
+        if not isinstance(existing, dict):
+            existing = {}
+        existing.update(changed)
+        atomic_write_json(path, existing)
+    except OSError as e:
+        log.warning("panel: could not persist settings overrides: %s", e)
 
 
 async def api_settings(request: web.Request) -> web.Response:
@@ -161,20 +190,7 @@ async def api_settings(request: web.Request) -> web.Response:
     # Applied only once the whole batch validated.
     live.update(changed)
 
-    # Persist overrides so panel changes survive a restart (merge with existing).
-    path = request.app["cfg"].get("settings_path")
-    if path:
-        try:
-            # A damaged overrides file is already dead weight — config.py's
-            # apply_panel_overrides ignores it wholesale on a parse error — so
-            # rewriting it from the current settings is a repair, not data loss.
-            existing = read_json(path, {})
-            if not isinstance(existing, dict):
-                existing = {}
-            existing.update(changed)
-            atomic_write_json(path, existing)
-        except OSError as e:
-            log.warning("panel: could not persist settings overrides: %s", e)
+    persist_overrides(request, changed)
 
     log.info("panel: runtime settings changed: %s", changed)
     return web.json_response({"ok": True, "changed": changed, "settings": _current_settings(request)})

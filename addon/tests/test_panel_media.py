@@ -840,3 +840,36 @@ async def test_timeline_filters_by_pet():
             assert bad["counts"] == everything["counts"]
         finally:
             await c.close()
+
+
+async def test_bind_route_appends_one_alias_atomically():
+    """`/api/pets/unbound/{ref}/bind` adds to the alias list instead of
+    replacing it, so binding two refs at once from two tabs keeps both."""
+    import asyncio
+
+    with tempfile.TemporaryDirectory() as tmp:
+        app, reg, device, store, retention, pet_registry, ha_publisher, media_root = _panel(tmp)
+        pet = await pet_registry.create("Pebble")
+        other = await pet_registry.create("Bongo")
+        for i, ref in enumerate((111, 222, 333)):
+            await store.upsert_event({"device_id": 1, "event_type": "10", "ts": float(i),
+                                      "event_uid": f"u{i}", "pet_ref": ref})
+        c = await _client(app)
+        try:
+            await c.post(f"/api/pets/{other['id']}", json={"device_pet_ids": [333]})
+            r1, r2 = await asyncio.gather(
+                c.post("/api/pets/unbound/111/bind", json={"pet_id": pet["id"]}),
+                c.post("/api/pets/unbound/222/bind", json={"pet_id": pet["id"]}))
+            assert r1.status == 200 and r2.status == 200
+            assert await pet_registry.resolve_pet_ref(111) == pet["id"]
+            assert await pet_registry.resolve_pet_ref(222) == pet["id"]
+            # Taking a ref from another pet moves it, history included.
+            r = await c.post("/api/pets/unbound/333/bind", json={"pet_id": pet["id"]})
+            assert (await r.json())["bound_events"] == 1
+            assert await store.pets_claiming_ref(333) == [pet["id"]]
+            assert (await c.post("/api/pets/unbound/x/bind", json={"pet_id": 1})).status == 400
+            assert (await c.post("/api/pets/unbound/5/bind", json={})).status == 400
+            assert (await c.post("/api/pets/unbound/5/bind",
+                                 json={"pet_id": 9999})).status == 404
+        finally:
+            await c.close()

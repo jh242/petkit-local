@@ -88,73 +88,131 @@ async def api_pet_detail(request: web.Request) -> web.Response:
 
     body = await _json_body(request)
 
-    # Read before the update: the alias bookkeeping below needs to know which
-    # ids are being REMOVED, and after the write that information is gone.
-    before = await pet_registry.get(pid)
-    if before is None:
-        return web.json_response({"error": "not found"}, status=404)
+    async with _ALIAS_LOCK:
+        # Read before the update: the alias bookkeeping below needs to know which
+        # ids are being REMOVED, and after the write that information is gone.
+        before = await pet_registry.get(pid)
+        if before is None:
+            return web.json_response({"error": "not found"}, status=404)
 
-    fields: dict[str, Any] = {}
-    if "name" in body:
-        fields["name"] = str(body["name"]).strip()
-    if "device_ids" in body:
-        try:
-            fields["device_ids_json"] = [int(x) for x in body["device_ids"]]
-        except (TypeError, ValueError):
-            pass
-    if "device_pet_ids" in body:
-        # Identities the device reports that are not ours — see
-        # ai/pets.py::resolve_pet_ref. Same skip-on-garbage rule as above:
-        # dropping an existing binding by accident would silently un-attribute
-        # every event it covers.
-        try:
-            fields["device_pet_ids_json"] = json.dumps(
-                [int(x) for x in body["device_pet_ids"]])
-        except (TypeError, ValueError):
-            pass
-    if "weight" in body:
-        fields["weight"] = body["weight"]
+        fields: dict[str, Any] = {}
+        if "name" in body:
+            fields["name"] = str(body["name"]).strip()
+        if "device_ids" in body:
+            try:
+                fields["device_ids_json"] = [int(x) for x in body["device_ids"]]
+            except (TypeError, ValueError):
+                pass
+        if "device_pet_ids" in body:
+            # Identities the device reports that are not ours — see
+            # ai/pets.py::resolve_pet_ref. Same skip-on-garbage rule as above:
+            # dropping an existing binding by accident would silently un-attribute
+            # every event it covers.
+            try:
+                fields["device_pet_ids_json"] = json.dumps(
+                    [int(x) for x in body["device_pet_ids"]])
+            except (TypeError, ValueError):
+                pass
+        if "weight" in body:
+            fields["weight"] = body["weight"]
 
-    pet = await pet_registry.update(pid, **fields)
-    if pet is None:
-        return web.json_response({"error": "not found"}, status=404)
+        pet = await pet_registry.update(pid, **fields)
+        if pet is None:
+            return web.json_response({"error": "not found"}, status=404)
 
-    # Binding a foreign identity is retroactive: the events already carry it in
-    # `pet_ref`, so attributing them is a single UPDATE and the user sees their
-    # history named the moment they confirm the mapping.
-    #
-    # Three cases, and the last two are why this is not just a loop over the
-    # new list. An id REMOVED from the list has to have its events cleared, or
-    # history stays on this pet while new events resolve to nobody. An id taken
-    # from ANOTHER pet has to be removed from that pet's list, or
-    # `resolve_pet_ref` keeps handing future events to whichever id is lower
-    # while the history has already moved — the two would diverge permanently,
-    # with no way back through the UI.
-    bound = 0
+        bound = 0
+        if "device_pet_ids_json" in fields:
+            try:
+                had = set(json.loads(before.get("device_pet_ids_json") or "[]"))
+            except (json.JSONDecodeError, TypeError):
+                had = set()
+            bound = await _rebind_aliases(
+                request, pid, had, set(json.loads(fields["device_pet_ids_json"])))
+
+    ha_publisher = request.app.get("ha_publisher")
+    if ha_publisher is not None:
+        await ha_publisher.publish_pet_discovery(pet)
+    return web.json_response({"pet": pet, "bound_events": bound})
+
+
+#: Serialises alias rewrites. Binding reads a pet's alias list, edits it and
+#: writes it back, and also strips the id from any other pet claiming it; two
+#: of those interleaved can drop an alias, which silently un-attributes every
+#: event it covers.
+_ALIAS_LOCK = asyncio.Lock()
+
+
+async def _rebind_aliases(request: web.Request, pid: int, had: set[int],
+                          wanted: set[int]) -> int:
+    """Apply a pet's new alias set to the event history; answers events rebound.
+
+    Binding a foreign identity is retroactive: the events already carry it in
+    `pet_ref`, so attributing them is a single UPDATE and the user sees their
+    history named the moment they confirm the mapping.
+
+    Three cases, and the last two are why this is not just a loop over the
+    new list. An id REMOVED from the list has to have its events cleared, or
+    history stays on this pet while new events resolve to nobody. An id taken
+    from ANOTHER pet has to be removed from that pet's list, or
+    `resolve_pet_ref` keeps handing future events to whichever id is lower
+    while the history has already moved — the two would diverge permanently,
+    with no way back through the UI.
+    """
+    pet_registry = request.app["pet_registry"]
     store = request.app.get("event_store")
-    if "device_pet_ids_json" in fields and store is not None:
-        wanted = set(json.loads(fields["device_pet_ids_json"]))
+    if store is None:
+        return 0
+    bound = 0
+    for ref in had - wanted:
+        bound += await store.bind_pet_ref(ref, None)
+    for ref in wanted:
+        for other in await store.pets_claiming_ref(ref):
+            if other == pid:
+                continue
+            other_pet = await pet_registry.get(other)
+            try:
+                aliases = json.loads((other_pet or {}).get("device_pet_ids_json") or "[]")
+            except (json.JSONDecodeError, TypeError):
+                aliases = []
+            await pet_registry.update(
+                other, device_pet_ids_json=json.dumps([a for a in aliases if a != ref]))
+        bound += await store.bind_pet_ref(ref, pid)
+    return bound
+
+
+async def api_pets_bind_ref(request: web.Request) -> web.Response:
+    """Bind one unrecognised identity to a pet, in one call.
+
+    `POST /api/pets/unbound/{ref}/bind` with `{"pet_id": n}`. The same effect
+    as adding `ref` to the pet's `device_pet_ids` through `POST /api/pets/{id}`,
+    but the read-modify-write of the alias list happens here, under a lock,
+    rather than in a browser that may race another tab. Answers
+    `{"pet": {...}, "bound_events": n}`.
+    """
+    pet_registry = request.app.get("pet_registry")
+    if pet_registry is None:
+        return web.json_response({"error": "pet registry not available"}, status=400)
+    ref = to_int(request.match_info.get("ref"), None)
+    if ref is None:
+        return web.json_response({"error": "bad identity"}, status=400)
+    body = await _json_body(request)
+    pid = to_int(body.get("pet_id") if isinstance(body, dict) else None, None)
+    if pid is None:
+        return web.json_response({"error": "need pet_id"}, status=400)
+    async with _ALIAS_LOCK:
+        before = await pet_registry.get(pid)
+        if before is None:
+            return web.json_response({"error": "not found"}, status=404)
         try:
-            had = set(json.loads(before.get("device_pet_ids_json") or "[]"))
-        except (json.JSONDecodeError, TypeError):
+            had = {int(x) for x in json.loads(before.get("device_pet_ids_json") or "[]")}
+        except (json.JSONDecodeError, TypeError, ValueError):
             had = set()
-
-        for ref in had - wanted:
-            bound += await store.bind_pet_ref(ref, None)
-
-        for ref in wanted:
-            for other in await store.pets_claiming_ref(ref):
-                if other == pid:
-                    continue
-                other_pet = await pet_registry.get(other)
-                try:
-                    aliases = json.loads((other_pet or {}).get("device_pet_ids_json") or "[]")
-                except (json.JSONDecodeError, TypeError):
-                    aliases = []
-                await pet_registry.update(
-                    other, device_pet_ids_json=json.dumps([a for a in aliases if a != ref]))
-            bound += await store.bind_pet_ref(ref, pid)
-
+        wanted = had | {ref}
+        pet = await pet_registry.update(pid, device_pet_ids_json=json.dumps(sorted(wanted)))
+        # Only the new ref moves: nothing is removed, and the refs the pet
+        # already held are bound already.
+        bound = await _rebind_aliases(request, pid, set(), {ref})
+        pet = await pet_registry.get(pid) or pet
     ha_publisher = request.app.get("ha_publisher")
     if ha_publisher is not None:
         await ha_publisher.publish_pet_discovery(pet)

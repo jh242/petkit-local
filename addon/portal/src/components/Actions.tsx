@@ -302,6 +302,20 @@ export function ActionButton({ d, a }: { d: Device; a: ActionDef }) {
   const stateAge = d.last_state_report
     ? `${Math.max(0, Math.round(now - d.last_state_report))}s old`
     : 'of unknown age';
+  // One click sends. A popover only when there is something to say: the lock,
+  // or a warning that a cat is reported inside.
+  if (!locked && !catInside)
+    return (
+      <button
+        type="button"
+        className="btn"
+        disabled={!!busy || sending}
+        title={a.title}
+        onClick={() => void send(false)}
+      >
+        {a.label}
+      </button>
+    );
   return (
     <ConfirmShell
       open={open}
@@ -372,24 +386,18 @@ const api_litter = (id: number, action: string, force: boolean) => api.litter(id
 const api_fountain = (id: number, action: string) =>
   api.fountain(id, { action }).then(r => ({ delivered: r.results[0]?.delivered }));
 
-/** The fountain's four flow modes: one queued write, confirmed. */
+/** The fountain's four flow modes: one click, one queued write. */
 export function FlowSelector({ d, current }: { d: Device; current: string | null }) {
   const { submit, busyReason, say } = useStore();
-  const [openMode, setOpenMode] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
   const busy = busyReason(d);
   const label = (id: string | null) => FLOW_MODES.find(m => m.id === id)?.label ?? 'unknown';
   const go = async (mode: string) => {
     setSending(true);
     try {
-      if (
-        await submit(d, `Flow: ${label(mode)}`, () =>
-          api
-            .fountain(d.id, { flow_mode: mode })
-            .then(r => ({ delivered: r.results[0]?.delivered })),
-        )
-      )
-        setOpenMode(null);
+      await submit(d, `Flow: ${label(mode)}`, () =>
+        api.fountain(d.id, { flow_mode: mode }).then(r => ({ delivered: r.results[0]?.delivered })),
+      );
     } catch (e) {
       say('err', errText(e));
     } finally {
@@ -407,31 +415,18 @@ export function FlowSelector({ d, current }: { d: Device; current: string | null
         aria-labelledby="flow-label"
         style={{ alignSelf: 'flex-start' }}
       >
-        {FLOW_MODES.map(m =>
-          m.id === current ? (
-            <button key={m.id} type="button" role="radio" aria-checked="true">
-              {m.label}
-            </button>
-          ) : (
-            <ConfirmShell
-              key={m.id}
-              role="radio"
-              pressed={false}
-              triggerClass=""
-              disabled={!!busy || sending}
-              open={openMode === m.id}
-              setOpen={o => setOpenMode(o ? m.id : null)}
-              label={`Switch flow to ${m.label}`}
-              trigger={m.label}
-            >
-              <Popover.Title render={<h3 />}>Switch flow to {m.label}?</Popover.Title>
-              <Popover.Description render={<p className="t2" />}>
-                Currently {label(current)}. One write to the fountain. {heartbeatNote(d)}
-              </Popover.Description>
-              <Foot go="Switch mode" onGo={() => void go(m.id)} busy={sending} />
-            </ConfirmShell>
-          ),
-        )}
+        {FLOW_MODES.map(m => (
+          <button
+            key={m.id}
+            type="button"
+            role="radio"
+            aria-checked={m.id === current}
+            disabled={m.id !== current && (!!busy || sending)}
+            onClick={() => m.id !== current && void go(m.id)}
+          >
+            {m.label}
+          </button>
+        ))}
       </div>
     </div>
   );

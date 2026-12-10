@@ -286,3 +286,82 @@ async def test_the_config_is_only_rewritten_when_the_stream_set_changes(tmp_path
         assert len(execs) == 1
     finally:
         await s.stop()
+
+
+# --- always-on live ----------------------------------------------------------
+
+async def test_always_on_is_off_by_default_and_holds_nothing(tmp_path):
+    s = _sidecar(_registry(_cam()), tmp_path)
+    s._proc = _Alive()
+    s.reconcile_holders()
+    assert s._holders == {}
+
+
+async def test_always_on_holds_one_consumer_per_camera_and_lets_go(tmp_path, monkeypatch):
+    held = []
+
+    async def fake_hold(self, name):
+        held.append(name)
+        await asyncio.sleep(3600)
+
+    monkeypatch.setattr(g.Go2rtc, "_hold", fake_hold)
+    live = {"live_always_on": True}
+    s = g.Go2rtc(_registry(_cam(1), _cam(2, ip="192.0.2.11")), data_dir=str(tmp_path),
+                 live_config=live)
+    s._proc = _Alive()
+    s.reconcile_holders()
+    s.reconcile_holders()  # idempotent: no second holder per stream
+    await asyncio.sleep(0)
+    assert sorted(held) == ["1", "2"]
+    tasks = list(s._holders.values())
+
+    live["live_always_on"] = False  # the panel toggle, no restart
+    s.reconcile_holders()
+    await asyncio.sleep(0)
+    assert s._holders == {}
+    assert all(t.cancelled() for t in tasks)
+
+
+async def test_stopping_go2rtc_drops_the_holders(tmp_path, monkeypatch):
+    async def fake_hold(self, name):
+        await asyncio.sleep(3600)
+
+    monkeypatch.setattr(g.Go2rtc, "_hold", fake_hold)
+    s = g.Go2rtc(_registry(_cam()), data_dir=str(tmp_path), live_config={"live_always_on": True})
+    s._proc = _Alive()
+    s.reconcile_holders()
+    task = s._holders["1"]
+    s._proc = None  # nothing to kill; the holders still go
+    await s.stop()
+    await asyncio.sleep(0)
+    assert s._holders == {} and task.cancelled()
+
+
+async def test_a_holder_reads_the_restream_and_reconnects(tmp_path, monkeypatch):
+    """The hold is a plain consumer of go2rtc's own FLV re-stream; when that
+    ends it comes back after the back-off rather than giving up."""
+    hits = []
+
+    async def handler(request):
+        hits.append(request.query.get("src"))
+        return web.Response(body=b"FLV\x01" + b"\x00" * 100)
+
+    app = web.Application()
+    app.router.add_get("/api/stream.flv", handler)
+    client = TestClient(TestServer(app))
+    await client.start_server()
+    monkeypatch.setattr(g, "HOLD_RETRY_MIN_SECONDS", 0.01)
+    try:
+        s = g.Go2rtc(_registry(_cam()), data_dir=str(tmp_path),
+                     api_listen=f"127.0.0.1:{client.server.port}")
+        task = asyncio.create_task(s._hold("1"))
+        for _ in range(100):
+            await asyncio.sleep(0.02)
+            if len(hits) >= 2:
+                break
+        task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+        assert hits[:2] == ["1", "1"]
+    finally:
+        await client.close()
