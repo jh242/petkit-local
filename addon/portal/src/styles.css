@@ -1016,7 +1016,7 @@ button.ev:hover {
 .feed.still img {
   filter: grayscale(0.35) brightness(0.8);
 }
-.feed iframe {
+.feed video.live {
   position: absolute;
   inset: 0;
   width: 100%;
@@ -1024,7 +1024,7 @@ button.ev:hover {
   border: 0;
   background: var(--well);
 }
-.feed iframe.hidden {
+.feed video.live.hidden {
   opacity: 0;
   pointer-events: none;
 }

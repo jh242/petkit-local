@@ -1,29 +1,25 @@
 import { useEffect, useRef } from 'react';
 import type { Device } from '../api';
-import { mediaUrl } from '../api';
+import { mediaUrl, ROOT } from '../api';
 import { camState, useStore } from '../store';
 import { TalkButton } from './Talk';
 import { ago, camAspect, camRes, hms, Icon, nowSec, shortName, useNow } from '../util';
+import { playLive } from '../lib/mse';
+
+/** go2rtc's MSE WebSocket for a device, behind the same auth as `/live/`. */
+const liveWsUrl = (id: number) => {
+  const u = new URL(`${ROOT}live/api/ws?src=${id}`, window.location.href);
+  u.protocol = u.protocol === 'https:' ? 'wss:' : 'ws:';
+  return u.toString();
+};
 
 const CONNECT_SECONDS = 6;
-
-/** The `<video>` inside go2rtc's same-origin stream page, when we can reach it. */
-function videoIn(frame: HTMLIFrameElement | null): HTMLVideoElement | null {
-  try {
-    return frame?.contentDocument?.querySelector('video') ?? null;
-  } catch {
-    return null; // cross-origin: fall back to the timer
-  }
-}
 
 /**
  * One camera. Nothing goes live until asked: a live stream costs the camera
  * ~82% CPU. Every path into live passes through `connecting`, with the latest
  * snapshot kept on screen underneath for go2rtc's ~6s cooldown (§3.1).
  */
-/** How far behind the newest buffered frame the live picture may drift. */
-const LIVE_SLACK_SECONDS = 2;
-
 export function CameraTile({
   device: d,
   variant,
@@ -44,18 +40,18 @@ export function CameraTile({
   const c = cams[d.id];
   const st = camState(d, c);
   const now = useNow();
-  const frameRef = useRef<HTMLIFrameElement>(null);
+  const videoRef = useRef<HTMLVideoElement>(null);
   const snap = snaps[d.id];
   const liveOn = st === 'live' || st === 'connecting';
   const canLive = st !== 'offline' && st !== 'unavailable';
-  const src = d.live_stream?.mse_path ? `${d.live_stream.mse_path}&mode=mse` : null;
+  const wsUrl = d.live_stream?.mse_path ? liveWsUrl(d.id) : null;
 
   // connecting -> live: when the stream's video plays, or after the cooldown.
   useEffect(() => {
     if (st !== 'connecting') return;
     const t = window.setTimeout(() => setCam(d.id, { mode: 'live' }), CONNECT_SECONDS * 1000);
     const poll = window.setInterval(() => {
-      const v = videoIn(frameRef.current);
+      const v = videoRef.current;
       if (v && !v.paused && v.readyState >= 3) setCam(d.id, { mode: 'live' });
     }, 500);
     return () => {
@@ -64,24 +60,12 @@ export function CameraTile({
     };
   }, [st, d.id, setCam]);
 
-  // Keep the player at the live edge. go2rtc's MSE player trims its buffer at
-  // keyframes, and in Safari (ManagedMediaSource) that leaves the playhead in a
-  // removed range: playback stalls while the buffer keeps growing, and the
-  // picture falls further behind the longer it runs. Measured in WebKit: stuck
-  // ~20s behind within a minute; with this, within ~2s of live throughout.
+  // The player itself (lib/mse.ts): one WebSocket per tile while live.
   useEffect(() => {
-    if (!liveOn) return;
-    const t = window.setInterval(() => {
-      const v = videoIn(frameRef.current);
-      const b = v?.buffered;
-      if (!v || !b || !b.length || v.paused) return;
-      const last = b.length - 1;
-      const end = b.end(last);
-      if (v.currentTime < b.start(last) || end - v.currentTime > LIVE_SLACK_SECONDS)
-        v.currentTime = Math.max(b.start(last), end - 0.3);
-    }, 1000);
-    return () => clearInterval(t);
-  }, [liveOn]);
+    const v = videoRef.current;
+    if (!liveOn || !wsUrl || !v) return;
+    return playLive(v, wsUrl);
+  }, [liveOn, wsUrl]);
 
   // Always-on: the server holds the stream open, so there is no device cost to
   // watching and no cooldown to wait out. Go live by default; a Pause sticks.
@@ -98,7 +82,7 @@ export function CameraTile({
   }, [canLive, c, d.id, setCam]);
 
   useEffect(() => {
-    const v = videoIn(frameRef.current);
+    const v = videoRef.current;
     if (v && c) v.muted = c.muted;
   }, [c, st]);
 
@@ -116,7 +100,7 @@ export function CameraTile({
     if (!liveOn) return;
     // Keep the last frame we showed as the paused still, when it is readable.
     let frame: string | null = null;
-    const v = videoIn(frameRef.current);
+    const v = videoRef.current;
     if (v && v.videoWidth) {
       try {
         const cv = document.createElement('canvas');
@@ -183,13 +167,15 @@ export function CameraTile({
           ) : (
             <div className="empty">No snapshot yet</div>
           )}
-          {liveOn && src && (
-            <iframe
-              ref={frameRef}
-              src={src}
-              title={`${shortName(d)} live stream`}
-              className={st === 'live' ? '' : 'hidden'}
-              allow="autoplay"
+          {liveOn && wsUrl && (
+            <video
+              ref={videoRef}
+              className={`live ${st === 'live' ? '' : 'hidden'}`}
+              muted={c?.muted ?? true}
+              autoPlay
+              playsInline
+              disablePictureInPicture
+              aria-label={`${shortName(d)} live stream`}
             />
           )}
           <span className="osd">
