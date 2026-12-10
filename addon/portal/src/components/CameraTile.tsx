@@ -4,7 +4,7 @@ import { mediaUrl, ROOT } from '../api';
 import { camState, useStore } from '../store';
 import { TalkButton } from './Talk';
 import { ago, camAspect, camRes, hms, Icon, nowSec, shortName, useNow } from '../util';
-import { playLive } from '../lib/mse';
+import { borrowLive, returnLive } from '../lib/livePool';
 
 /** go2rtc's MSE WebSocket for a device, behind the same auth as `/live/`. */
 const liveWsUrl = (id: number) => {
@@ -40,7 +40,10 @@ export function CameraTile({
   const c = cams[d.id];
   const st = camState(d, c);
   const now = useNow();
-  const videoRef = useRef<HTMLVideoElement>(null);
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+  const slotRef = useRef<HTMLDivElement>(null);
+  const mutedRef = useRef(true);
+  mutedRef.current = c?.muted ?? true;
   const snap = snaps[d.id];
   const liveOn = st === 'live' || st === 'connecting';
   const canLive = st !== 'offline' && st !== 'unavailable';
@@ -60,11 +63,18 @@ export function CameraTile({
     };
   }, [st, d.id, setCam]);
 
-  // The player itself (lib/mse.ts): one WebSocket per tile while live.
+  // The player lives in lib/livePool.ts and outlives this tile, so changing
+  // view or focusing a camera does not reconnect the stream.
   useEffect(() => {
-    const v = videoRef.current;
-    if (!liveOn || !wsUrl || !v) return;
-    return playLive(v, wsUrl);
+    const slot = slotRef.current;
+    if (!liveOn || !wsUrl || !slot) return;
+    const v = borrowLive(wsUrl, slot);
+    v.muted = mutedRef.current;
+    videoRef.current = v;
+    return () => {
+      videoRef.current = null;
+      returnLive(wsUrl, slot);
+    };
   }, [liveOn, wsUrl]);
 
   // Always-on: the server holds the stream open, so there is no device cost to
@@ -168,13 +178,9 @@ export function CameraTile({
             <div className="empty">No snapshot yet</div>
           )}
           {liveOn && wsUrl && (
-            <video
-              ref={videoRef}
-              className={`live ${st === 'live' ? '' : 'hidden'}`}
-              muted={c?.muted ?? true}
-              autoPlay
-              playsInline
-              disablePictureInPicture
+            <div
+              ref={slotRef}
+              className={`live-slot ${st === 'live' ? '' : 'hidden'}`}
               aria-label={`${shortName(d)} live stream`}
             />
           )}
