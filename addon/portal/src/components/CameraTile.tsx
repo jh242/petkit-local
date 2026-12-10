@@ -21,6 +21,9 @@ function videoIn(frame: HTMLIFrameElement | null): HTMLVideoElement | null {
  * ~82% CPU. Every path into live passes through `connecting`, with the latest
  * snapshot kept on screen underneath for go2rtc's ~6s cooldown (§3.1).
  */
+/** How far behind the newest buffered frame the live picture may drift. */
+const LIVE_SLACK_SECONDS = 2;
+
 export function CameraTile({
   device: d,
   variant,
@@ -60,6 +63,25 @@ export function CameraTile({
       clearInterval(poll);
     };
   }, [st, d.id, setCam]);
+
+  // Keep the player at the live edge. go2rtc's MSE player trims its buffer at
+  // keyframes, and in Safari (ManagedMediaSource) that leaves the playhead in a
+  // removed range: playback stalls while the buffer keeps growing, and the
+  // picture falls further behind the longer it runs. Measured in WebKit: stuck
+  // ~20s behind within a minute; with this, within ~2s of live throughout.
+  useEffect(() => {
+    if (!liveOn) return;
+    const t = window.setInterval(() => {
+      const v = videoIn(frameRef.current);
+      const b = v?.buffered;
+      if (!v || !b || !b.length || v.paused) return;
+      const last = b.length - 1;
+      const end = b.end(last);
+      if (v.currentTime < b.start(last) || end - v.currentTime > LIVE_SLACK_SECONDS)
+        v.currentTime = Math.max(b.start(last), end - 0.3);
+    }, 1000);
+    return () => clearInterval(t);
+  }, [liveOn]);
 
   // Always-on: the server holds the stream open, so there is no device cost to
   // watching and no cooldown to wait out. Go live by default; a Pause sticks.
