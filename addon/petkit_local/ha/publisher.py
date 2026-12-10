@@ -24,6 +24,7 @@ import logging
 import os
 import time
 from datetime import datetime, timezone
+from collections.abc import Awaitable, Callable
 from typing import TYPE_CHECKING, Any
 
 from petkit_local.devices import defaults
@@ -64,6 +65,49 @@ def device_is_stale(device: Device, now: float, timeout: int) -> bool:
     if last_seen <= 0:
         return False
     return (now - last_seen) > timeout
+
+
+async def mark_stale_offline(registry: Any, hub: Any, timeout: int, now: float,
+                             publish: Callable[[Device], Awaitable[None]] | None = None,
+                             ) -> list[Device]:
+    """One sweep: flip every device with no contact for `timeout` to offline.
+
+    Returns the devices it flipped. `publish` is HA's availability topic when
+    there is an HA broker; without one (a plain container, `--no-ha`) the sweep
+    must still run, because `online` is otherwise only ever set True and the
+    portal shows a device that lost power as online until the next restart.
+    """
+    flipped = []
+    for device in registry.all():
+        if device.online and device_is_stale(device, now, timeout):
+            device.online = False
+            device.mqtt_connected = False
+            flipped.append(device)
+            log.info("Device %d (%s) marked offline (no contact for >%ds)",
+                     device.petkit_id, device.device_type, timeout)
+            if publish is not None:
+                await publish(device)
+            if hub:
+                hub.publish("connect", device.petkit_id,
+                            f"offline (no contact for >{timeout}s)")
+    return flipped
+
+
+async def availability_watchdog(registry: Any, hub: Any, timeout: int,
+                                publish: Callable[[Device], Awaitable[None]] | None = None,
+                                interval: float | None = None) -> None:
+    """Run `mark_stale_offline` forever.
+
+    Args:
+        timeout: Seconds without contact after which a device is stale.
+        interval: Poll period; defaults to a third of the timeout, clamped to
+            10-30s so the watchdog itself adds little to the reporting lag.
+    """
+    if interval is None:
+        interval = max(10.0, min(30.0, timeout / 3))
+    while True:
+        await asyncio.sleep(interval)
+        await mark_stale_offline(registry, hub, timeout, time.time(), publish)
 
 
 class HAPublisher:
@@ -206,32 +250,9 @@ class HAPublisher:
                 await self.publish_ble_state(ble_dev)
 
     async def availability_watchdog(self, timeout: int, interval: float | None = None) -> None:
-        """Periodically flip stale devices to offline in HA. Runs forever.
-
-        Without this, `device.online` is only ever set True (on contact) and a
-        disconnected device would show as available forever with stale sensors.
-
-        Args:
-            timeout: Seconds without contact after which a device is stale.
-            interval: Poll period; defaults to half the timeout, clamped to
-                15-30s so a long offline_timeout doesn't make the watchdog
-                itself the source of the reporting lag.
-        """
-        if interval is None:
-            interval = max(15.0, min(30.0, timeout / 2))
-        while True:
-            await asyncio.sleep(interval)
-            now = time.time()
-            for device in self._registry.all():
-                if device.online and device_is_stale(device, now, timeout):
-                    device.online = False
-                    device.mqtt_connected = False
-                    log.info("Device %d (%s) marked offline (no contact for >%ds)",
-                             device.petkit_id, device.device_type, timeout)
-                    await self.publish_availability(device)
-                    if self._hub:
-                        self._hub.publish("connect", device.petkit_id,
-                                          f"offline (no contact for >{timeout}s)")
+        """The module-level `availability_watchdog`, also publishing to HA."""
+        await availability_watchdog(self._registry, self._hub, timeout,
+                                    publish=self.publish_availability, interval=interval)
 
     async def publish_discovery(self, device: Device) -> None:
         """Announce every entity of `device` and rebuild its command index."""

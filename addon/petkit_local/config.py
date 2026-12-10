@@ -304,7 +304,7 @@ class Config:
 
     # Seconds without a heartbeat or state report before a device is marked
     # offline (availability -> "offline" in HA).
-    offline_timeout: int = 180
+    offline_timeout: int = 90
 
     # When enabled, raw HTTP state reports and MQTT messages are appended to
     # JSONL files under {data_dir}/capture for reverse-engineering / parser tuning.

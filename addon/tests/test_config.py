@@ -70,7 +70,7 @@ def test_opt_bool_rejects_the_string_false():
 
 def test_from_ha_addon_survives_a_garbage_offline_timeout():
     c = _from_ha_addon_with({"offline_timeout": "later"})
-    assert c.offline_timeout == 180
+    assert c.offline_timeout == 90
 
 
 def test_from_ha_addon_survives_every_option_being_garbage():
@@ -83,7 +83,7 @@ def test_from_ha_addon_survives_every_option_being_garbage():
         "ha_mqtt_host": "10.0.0.2",
         "ha_mqtt_port": "not a port",
     })
-    assert c.offline_timeout == 180
+    assert c.offline_timeout == 90
     assert c.mqtt_tls_port == 443
     assert c.mqtt_tls is False
     assert c.capture is False
@@ -118,7 +118,7 @@ def test_proxy_and_capture_are_not_add_on_options():
 
 def test_from_ha_addon_tolerates_a_non_object_options_file():
     c = _from_ha_addon_with(["not", "an", "object"])
-    assert c.offline_timeout == 180
+    assert c.offline_timeout == 90
 
 
 def test_from_ha_addon_coerces_the_ha_broker_override():
