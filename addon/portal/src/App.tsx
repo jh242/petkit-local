@@ -13,6 +13,8 @@ import { shortName } from './util';
 import { CamerasView } from './views/Cameras';
 import { DeviceView } from './views/Device';
 import { PetsView } from './views/Pets';
+import { SchedulesView } from './views/Schedules';
+import { SetupView } from './views/Setup';
 
 const editable = (el: EventTarget | null) =>
   el instanceof HTMLElement &&
@@ -51,9 +53,12 @@ function Portal() {
       if (ev.metaKey || ev.ctrlKey || ev.altKey || editable(ev.target) || cmdk) return;
       if (document.querySelector('[role="dialog"]')) return;
       const n = Number(ev.key);
-      if (n >= 1 && n <= 9 && devices?.[n - 1]) nav({ view: 'device', id: devices[n - 1].id });
+      if (n >= 1 && n <= 9 && devices?.[n - 1])
+        nav({ view: 'device', id: devices[n - 1].id, tab: 'overview' });
       else if (ev.key.toLowerCase() === 'c') nav({ view: 'cameras' });
       else if (ev.key.toLowerCase() === 'p') nav({ view: 'pets' });
+      else if (ev.key.toLowerCase() === 's') nav({ view: 'schedules' });
+      else if (ev.key === ',') nav({ view: 'setup', tab: 'server' });
     };
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
@@ -66,7 +71,11 @@ function Portal() {
         : 'Device'
       : route.view === 'pets'
         ? 'Pets'
-        : 'Cameras';
+        : route.view === 'schedules'
+          ? 'Schedules'
+          : route.view === 'setup'
+            ? 'Setup'
+            : 'Cameras';
   useEffect(() => {
     document.title = `${title} · PetKit`;
   }, [title]);
@@ -85,9 +94,13 @@ function Portal() {
         />
         <main className="main" id="main">
           {route.view === 'device' ? (
-            <DeviceView id={route.id} />
+            <DeviceView id={route.id} tab={route.tab} nav={nav} />
           ) : route.view === 'pets' ? (
             <PetsView />
+          ) : route.view === 'schedules' ? (
+            <SchedulesView nav={nav} />
+          ) : route.view === 'setup' ? (
+            <SetupView tab={route.tab} nav={nav} />
           ) : (
             <CamerasView />
           )}

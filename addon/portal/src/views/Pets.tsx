@@ -1,7 +1,8 @@
-import { useEffect, useState } from 'react';
-import { adminUrl, api, type PetSummary } from '../api';
+import { useCallback, useEffect, useState } from 'react';
+import { api, type PetSummary } from '../api';
 import { useStore } from '../store';
 import { ago, dur, Icon, useNow } from '../util';
+import { PetsAdmin } from './PetsAdmin';
 
 /** Daily mean weight (kg) from the litter visits that weighed the pet. */
 function useWeightSeries(petId: number, days: number) {
@@ -141,8 +142,13 @@ function PetCard({ s, days, faces }: { s: PetSummary; days: number; faces: numbe
 }
 
 export function PetsView() {
-  const { pets, session } = useStore();
+  const { pets, refreshPets } = useStore();
   const [days, setDays] = useState(7);
+  const [rev, setRev] = useState(0);
+  const changed = useCallback(() => {
+    refreshPets();
+    setRev(r => r + 1);
+  }, [refreshPets]);
   const [summary, setSummary] = useState<PetSummary[] | null>(null);
   const [err, setErr] = useState<string | null>(null);
   useEffect(() => {
@@ -155,7 +161,7 @@ export function PetsView() {
     return () => {
       live = false;
     };
-  }, [days]);
+  }, [days, rev]);
   const faces = new Map(pets.map(p => [p.id, p.face_count]));
   return (
     <div className="page">
@@ -175,10 +181,6 @@ export function PetsView() {
               </button>
             ))}
           </div>
-          <a className="btn" href={adminUrl(session)} target="_blank" rel="noreferrer">
-            Manage pets in Admin Console
-            <Icon name="out" size={12} />
-          </a>
         </div>
       </header>
       {err ? (
@@ -196,9 +198,11 @@ export function PetsView() {
         </div>
       ) : (
         <div className="panel panel-body t2">
-          No pets yet. Add them, or import them from your PetKit account, in the Admin Console.
+          No pets yet. Add them below, or import them from your PetKit account.
         </div>
       )}
+      <h2 className="section-title">Manage</h2>
+      <PetsAdmin onChanged={changed} />
     </div>
   );
 }

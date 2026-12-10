@@ -89,6 +89,20 @@ export function Sidebar({
           'Pets',
           'P',
         )}
+        {item(
+          route.view === 'schedules',
+          () => nav({ view: 'schedules' }),
+          <Icon name="cal" />,
+          'Schedules',
+          'S',
+        )}
+        {item(
+          route.view === 'setup',
+          () => nav({ view: 'setup', tab: 'server' }),
+          <Icon name="gear" />,
+          'Setup',
+          ',',
+        )}
       </div>
       <div>
         <div className="nav-label">Devices</div>
@@ -109,7 +123,7 @@ export function Sidebar({
             <span key={d.id}>
               {item(
                 route.view === 'device' && route.id === d.id,
-                () => nav({ view: 'device', id: d.id }),
+                () => nav({ view: 'device', id: d.id, tab: 'overview' }),
                 <>
                   <span className={`dot ${dot}`} style={{ margin: '0 4px' }} />
                   <span className="sr">{why}</span>
@@ -166,10 +180,22 @@ export function CommandPalette({
   }, [open]);
   const cmds = useMemo<Cmd[]>(() => {
     const list = devices ?? [];
-    const go = (d: Device) => () => nav({ view: 'device', id: d.id });
+    const go = (d: Device) => () => nav({ view: 'device', id: d.id, tab: 'overview' });
     return [
       { g: 'Go to', label: 'Cameras', kbd: 'C', run: () => nav({ view: 'cameras' }) },
       { g: 'Go to', label: 'Pets', kbd: 'P', run: () => nav({ view: 'pets' }) },
+      { g: 'Go to', label: 'Schedules', kbd: 'S', run: () => nav({ view: 'schedules' }) },
+      { g: 'Go to', label: 'Setup', kbd: ',', run: () => nav({ view: 'setup', tab: 'server' }) },
+      {
+        g: 'Setup',
+        label: 'Proxy mode and capture',
+        run: () => nav({ view: 'setup', tab: 'proxy' }),
+      },
+      {
+        g: 'Setup',
+        label: 'Live traffic and device logs',
+        run: () => nav({ view: 'setup', tab: 'logs' }),
+      },
       ...list.map((d, i) => ({
         g: 'Go to',
         label: d.name,
@@ -202,6 +228,16 @@ export function CommandPalette({
               : `Flush, refill… ${shortName(d)}`,
           run: go(d),
         })),
+      ...list.map(d => ({
+        g: 'Device settings',
+        label: `${shortName(d)} settings`,
+        run: () => nav({ view: 'device', id: d.id, tab: 'settings' }),
+      })),
+      ...list.map(d => ({
+        g: 'Device settings',
+        label: `${shortName(d)} advanced (timezone, patchers, raw state)`,
+        run: () => nav({ view: 'device', id: d.id, tab: 'advanced' }),
+      })),
       {
         g: 'Session',
         label: 'Open Admin Console',

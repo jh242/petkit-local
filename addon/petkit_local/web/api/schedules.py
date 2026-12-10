@@ -234,6 +234,11 @@ async def api_save_schedule(request: web.Request) -> web.Response:
         feed = _clean_feed_schedule(raw)
         if feed is None:
             return web.json_response({"error": "not a valid feeding schedule"}, status=400)
+        # One-off feeds are owned by `api_deferred_feed`, not by this editor.
+        # An editor opened before a one-off was added still holds the old list
+        # and would erase the new feed on save, so the stored list always wins.
+        feed["deferred"] = list(
+            (d.config.get("feed_schedule") or {}).get("deferred") or [])
         d.config["feed_schedule"] = feed
         reg.save()
         _push_feed_get(d, hub, bridge, feed)

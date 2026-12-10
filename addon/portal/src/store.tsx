@@ -11,6 +11,7 @@ import {
 import {
   api,
   ApiError,
+  setAdminBase,
   setUnauthorizedHandler,
   type Device,
   type Pet,
@@ -20,17 +21,39 @@ import {
 import { nowSec, shortName } from './util';
 
 // ---------------------------------------------------------------- routing
-export type Route = { view: 'cameras' | 'pets' | 'login' } | { view: 'device'; id: number };
+export type DeviceTab = 'overview' | 'settings' | 'advanced';
+export type SetupTab = 'server' | 'proxy' | 'logs';
+export type Route =
+  | { view: 'cameras' | 'pets' | 'schedules' | 'login' }
+  | { view: 'setup'; tab: SetupTab }
+  | { view: 'device'; id: number; tab: DeviceTab };
+
+const DEVICE_TABS: DeviceTab[] = ['overview', 'settings', 'advanced'];
+const SETUP_TABS: SetupTab[] = ['server', 'proxy', 'logs'];
 
 function parseHash(): Route {
   const h = window.location.hash;
-  const m = h.match(/^#\/devices\/(\d+)$/);
-  if (m) return { view: 'device', id: Number(m[1]) };
+  const m = h.match(/^#\/devices\/(\d+)(?:\/(\w+))?$/);
+  if (m) {
+    const tab = DEVICE_TABS.includes(m[2] as DeviceTab) ? (m[2] as DeviceTab) : 'overview';
+    return { view: 'device', id: Number(m[1]), tab };
+  }
+  const st = h.match(/^#\/setup(?:\/(\w+))?$/);
+  if (st) {
+    const tab = SETUP_TABS.includes(st[1] as SetupTab) ? (st[1] as SetupTab) : 'server';
+    return { view: 'setup', tab };
+  }
   if (h === '#/pets') return { view: 'pets' };
+  if (h === '#/schedules') return { view: 'schedules' };
   if (h === '#/login') return { view: 'login' };
   return { view: 'cameras' };
 }
-export const hashFor = (r: Route) => (r.view === 'device' ? `#/devices/${r.id}` : `#/${r.view}`);
+export const hashFor = (r: Route) =>
+  r.view === 'device'
+    ? `#/devices/${r.id}${r.tab === 'overview' ? '' : `/${r.tab}`}`
+    : r.view === 'setup'
+      ? `#/setup${r.tab === 'server' ? '' : `/${r.tab}`}`
+      : `#/${r.view}`;
 
 export function useRoute() {
   const [route, setRoute] = useState<Route>(parseHash);
@@ -81,6 +104,7 @@ type Store = {
   events: PetEvent[] | null;
   refreshEvents: () => void;
   pets: Pet[];
+  refreshPets: () => void;
   snaps: Record<number, Snap>;
   cams: Record<number, Cam>;
   setCam: (id: number, patch: Partial<Cam>) => void;
@@ -132,7 +156,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
   const refreshSession = useCallback(async () => {
     try {
-      setSession(await api.session());
+      const sess = await api.session();
+      setAdminBase(sess.admin_path || '');
+      setSession(sess);
     } catch {
       setSession({
         ok: false,
@@ -205,10 +231,12 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     return () => clearInterval(t);
   }, [authed, fetchEvents, tick]);
 
-  useEffect(() => {
-    if (!authed) return;
+  const fetchPets = useCallback(() => {
     api.pets().then(setPets, () => setPets([]));
-  }, [authed]);
+  }, []);
+  useEffect(() => {
+    if (authed) fetchPets();
+  }, [authed, fetchPets]);
 
   // Latest still per camera, for the tile under a stream that is not running.
   const cameraIds = useMemo(
@@ -284,6 +312,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     events,
     refreshEvents: () => void fetchEvents(),
     pets,
+    refreshPets: fetchPets,
     snaps,
     cams,
     setCam,

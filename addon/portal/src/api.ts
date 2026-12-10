@@ -1,6 +1,8 @@
-// Thin client for /api/v1/* (web/api/v1.py) and the portal's own sign-in
-// (web/portal.py). The portal deliberately uses nothing else: every guardrail
-// the agent API enforces holds for a person in the browser too.
+// Thin client for /api/v1/* (web/api/v1.py), the portal's own sign-in
+// (web/portal.py), and — for the admin pages only — the classic /api/* routes
+// the Admin Console uses. Everyday controls stay on /api/v1 so its guardrails
+// (feed cap, cat-inside lock) hold in the browser too; the classic routes are
+// session-only on the server, never reachable with the agent's Bearer token.
 
 /**
  * The add-on's root, worked out from where this page is served: `/` when the
@@ -157,6 +159,8 @@ export const setUnauthorizedHandler = (fn: () => void) => {
 async function call<T>(path: string, init?: RequestInit & { json?: unknown }): Promise<T> {
   const headers: Record<string, string> = { Accept: 'application/json' };
   let body = init?.body;
+  if (init?.body instanceof Blob)
+    headers['Content-Type'] = init.body.type || 'application/octet-stream';
   if (init?.json !== undefined) {
     headers['Content-Type'] = 'application/json';
     body = JSON.stringify(init.json);
@@ -225,3 +229,273 @@ export const api = {
 
 /** The stock panel (the portal's Admin Console). */
 export const adminUrl = (s: Session | null) => ROOT + (s?.admin_path ?? '');
+
+// ---------------------------------------------------------------- admin (classic /api/*)
+// The Admin Console's routes, under `admin/` when the portal owns the root.
+
+let adminBase = '';
+/** Set from the session: `admin/` with `portal_root`, else `` (the panel is at the root). */
+export const setAdminBase = (path: string) => {
+  adminBase = path;
+};
+/** A URL the classic API handed back (`api/pets/…/photo`), made absolute. */
+export const adminHref = (rel: string) => ROOT + adminBase + rel.replace(/^\/+/, '');
+const admin = <T>(path: string, init?: RequestInit & { json?: unknown }) =>
+  call<T>(adminBase + 'api/' + path, init);
+
+export type AdminEntity = {
+  component:
+    | 'sensor'
+    | 'binary_sensor'
+    | 'switch'
+    | 'select'
+    | 'number'
+    | 'button'
+    | 'text'
+    | string;
+  key: string;
+  name: string;
+  value_path: string;
+  unit: string | null;
+  device_class: string | null;
+  options: string[] | null;
+  option_values: unknown[] | null;
+  settable: boolean;
+  entity_category: 'config' | 'diagnostic' | null;
+  min: number | null;
+  max: number | null;
+  step: number | null;
+  value: unknown;
+};
+
+export type TimezoneInfo = {
+  effective: number;
+  override: number | null;
+  reported: number | null;
+  locale: string;
+  source: 'override' | 'locale' | 'device' | 'server';
+};
+
+export type AdminDevice = {
+  id: number;
+  type: string;
+  name: string;
+  sn: string;
+  mac: string;
+  firmware: string;
+  online: boolean;
+  mqtt_connected: boolean;
+  is_camera: boolean;
+  is_feeder: boolean;
+  supports_ai: boolean;
+  last_heartbeat: number | null;
+  last_state_report: number | null;
+  last_seen: number | null;
+  last_mqtt: number | null;
+  mqtt_subscriptions: string[];
+  queue: number;
+  http_count: number;
+  mqtt_count: number;
+  ble: { id: number; type: string; mac: string }[];
+  state: Record<string, unknown>;
+  settings: Record<string, unknown>;
+  config: Record<string, unknown>;
+  schedules: ScheduleTarget[];
+  entities: AdminEntity[];
+  actions: { key: string; name: string; destructive: boolean }[];
+  capInfo: { is_camera: boolean; capabilities: Record<string, boolean> } | null;
+  timezoneInfo: TimezoneInfo;
+  logInfo: { log_upload_enabled: boolean; reason: string | null };
+  aiInfo: { supports_ai: boolean; ai_enabled: boolean } | null;
+};
+
+export type Delivery = { ok: boolean; delivered: string };
+
+export type Patcher = {
+  id: string;
+  name: string;
+  description: string;
+  status: string;
+  applied: boolean;
+  unavailable: string;
+  greyed: boolean;
+  needs_bytes: number;
+  needs_pubkey?: boolean;
+  ssh_pubkey?: string;
+};
+
+export type DeferredFeed = { id: string; a1: number; a2: number; fire_at: number };
+
+export type AdminPet = {
+  id: number;
+  name: string;
+  weight: number | null;
+  device_ids_json?: string | number[] | null;
+  device_pet_ids_json?: string | null;
+  faces: { id: number; url: string }[];
+};
+
+export type Unbound = { pet_ref: number; count: number; last_ts: number };
+
+export type LiveSettings = {
+  proxy_mode: boolean;
+  proxy_upstream: string;
+  proxy_dns: string;
+  proxy_block_run_cmd: boolean;
+  proxy_block_ota: boolean;
+  proxy_block_log_upload: boolean;
+  proxy_media_real_oss: boolean;
+  proxy_local_cvr_window: boolean;
+  proxy_mqtt_bridge: boolean;
+  proxy_only: string;
+  capture: boolean;
+};
+
+export type ServerInfo = {
+  version: string;
+  api_url: string;
+  mqtt_tls: boolean;
+  mqtt_tls_port: number;
+  mqtt_port: number;
+  strict_auth: boolean;
+  cert_exists: boolean;
+  ha_publishing: boolean;
+  ha_enabled: boolean;
+  device_count: number;
+  settings: LiveSettings;
+  settings_writable: boolean;
+  ai_device_names: string[];
+  upstreams: { key: string; url: string; default: boolean }[];
+  redactions: Record<string, number>;
+  upstream: Record<string, number>;
+};
+
+export type Retention = Record<string, { max_mb: number | null; max_days: number | null }>;
+
+export type BlockedRecord = {
+  id: number;
+  created_at: number;
+  device_id: number | null;
+  kind: string | null;
+  transport: string | null;
+  endpoint: string | null;
+  field_path: string | null;
+};
+
+export type CaptureFile = { name: string; size: number; lines: number };
+export type DeviceLogFile = {
+  rel: string;
+  name: string;
+  device: number | null;
+  size: number;
+  mtime: number;
+};
+export type HubEvent = {
+  seq: number;
+  ts: number;
+  kind: string;
+  device_id: number | null;
+  summary: string;
+};
+
+const enc = encodeURIComponent;
+
+export const adminApi = {
+  device: (id: number) => admin<AdminDevice>(`devices/${id}`),
+  entity: (id: number, entity: string, value: unknown) =>
+    admin<Delivery>(`devices/${id}/command`, { method: 'POST', json: { entity, value } }),
+  action: (id: number, action: string) =>
+    admin<Delivery>(`devices/${id}/command`, { method: 'POST', json: { action } }),
+  raw: (id: number, suffix: string, payload: unknown) =>
+    admin<Delivery>(`devices/${id}/command`, { method: 'POST', json: { suffix, payload } }),
+  saveSchedule: (id: number, target: string, value: unknown) =>
+    admin<Delivery>(`devices/${id}/schedule`, { method: 'POST', json: { target, value } }),
+  deferred: (id: number) =>
+    admin<{ deferred: DeferredFeed[] }>(`devices/${id}/deferred-feed`).then(r => r.deferred),
+  addDeferred: (id: number, f: { date: string; time: string; a1: number; a2: number }) =>
+    admin<{ ok: boolean; feed: DeferredFeed }>(`devices/${id}/deferred-feed`, {
+      method: 'POST',
+      json: f,
+    }),
+  delDeferred: (id: number, feedId: string) =>
+    admin<{ ok: boolean }>(`devices/${id}/deferred-feed/${enc(feedId)}`, { method: 'DELETE' }),
+  capabilities: (id: number, patch: Record<string, boolean>) =>
+    admin<{ capabilities: Record<string, boolean> }>(`devices/${id}/capabilities`, {
+      method: 'POST',
+      json: patch,
+    }),
+  timezone: (id: number, timezone: number | null) =>
+    admin<Delivery & TimezoneInfo>(`devices/${id}/timezone`, {
+      method: 'POST',
+      json: { timezone },
+    }),
+  ai: (id: number, ai_enabled: boolean) =>
+    admin<{ ai_enabled: boolean }>(`devices/${id}/ai`, { method: 'POST', json: { ai_enabled } }),
+  logUpload: (id: number, log_upload_enabled: boolean) =>
+    admin<{ log_upload_enabled: boolean }>(`devices/${id}/logs`, {
+      method: 'POST',
+      json: { log_upload_enabled },
+    }),
+  removeDevice: (id: number) =>
+    admin<{ ok: boolean; orphaned_accessories: number[] }>(`devices/${id}`, { method: 'DELETE' }),
+  patchers: (id: number) =>
+    admin<{ patchers: Record<string, Patcher>; device_ip: string; supported: boolean }>(
+      `devices/${id}/patcher`,
+    ),
+  patch: (id: number, patcher: string, action: 'apply' | 'remove', pubkey?: string) =>
+    admin<{ ok: boolean }>(`devices/${id}/patcher`, {
+      method: 'POST',
+      json: pubkey ? { patcher, action, pubkey } : { patcher, action },
+    }),
+
+  pets: () => admin<{ pets: AdminPet[] }>('pets').then(r => r.pets),
+  createPet: (name: string) => admin<{ pet: AdminPet }>('pets', { method: 'POST', json: { name } }),
+  renamePet: (id: number, name: string) =>
+    admin<{ pet: AdminPet }>(`pets/${id}`, { method: 'POST', json: { name } }),
+  deletePet: (id: number) => admin<{ ok: boolean }>(`pets/${id}`, { method: 'DELETE' }),
+  addFace: (id: number, jpeg: Blob) =>
+    admin<{ face: { id: number; url: string } }>(`pets/${id}/faces`, {
+      method: 'POST',
+      body: jpeg,
+    }),
+  deleteFace: (id: number, faceId: number) =>
+    admin<{ ok: boolean }>(`pets/${id}/faces/${faceId}`, { method: 'DELETE' }),
+  unbound: () => admin<{ unbound: Unbound[] }>('pets/unbound').then(r => r.unbound),
+  bind: (ref: number, petId: number) =>
+    admin<{ bound_events: number }>(`pets/unbound/${ref}/bind`, {
+      method: 'POST',
+      json: { pet_id: petId },
+    }),
+  importPets: (deviceId: number) =>
+    admin<{ imported: number; results: { outcome: string; name?: string }[] }>('pets/import', {
+      method: 'POST',
+      json: { device_id: deviceId },
+    }),
+
+  info: () => admin<ServerInfo>('info'),
+  settings: (patch: Partial<LiveSettings>) =>
+    admin<{ settings: LiveSettings; changed: string[] }>('settings', {
+      method: 'POST',
+      json: patch,
+    }),
+  retention: () => admin<{ retention: Retention }>('retention').then(r => r.retention),
+  saveRetention: (patch: Retention) =>
+    admin<{ retention: Retention }>('retention', { method: 'POST', json: patch }).then(
+      r => r.retention,
+    ),
+  blocked: () =>
+    admin<{ records: BlockedRecord[]; counts: Record<string, number> }>('blocked?limit=100'),
+  captures: () => admin<{ dir: string; files: CaptureFile[]; enabled: boolean }>('capture'),
+  deleteCapture: (name: string) =>
+    admin<{ ok: boolean }>(`capture/${enc(name)}`, { method: 'DELETE' }),
+  captureDownload: (name: string) => adminHref(`api/capture/${enc(name)}/download`),
+  deviceLogs: () =>
+    admin<{ dir: string; reason: string | null; files: DeviceLogFile[]; total_bytes: number }>(
+      'devicelogs',
+    ),
+  deviceLog: (rel: string, q: string) =>
+    admin<{ lines: [number, string][]; total: number; matched: number }>(
+      `devicelogs/${rel.split('/').map(enc).join('/')}?limit=500&q=${enc(q)}`,
+    ),
+  hubEvents: () => admin<HubEvent[]>('events?limit=200'),
+};
