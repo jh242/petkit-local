@@ -120,13 +120,13 @@ export function CameraTile({
     live: (
       <span className="hud glass">
         <span className="dot ok pulse" />
-        LIVE MSE
+        LIVE
       </span>
     ),
     connecting: (
       <span className="hud glass" role="status">
         <span className="dot pulse" style={{ background: 'var(--text)' }} />
-        CONNECTING MSE… {Math.max(0, CONNECT_SECONDS - Math.floor(now - (c?.connectAt ?? now)))}s
+        CONNECTING… {Math.max(0, CONNECT_SECONDS - Math.floor(now - (c?.connectAt ?? now)))}s
       </span>
     ),
     paused: (
@@ -220,10 +220,10 @@ export function CameraTile({
                   ? 'Live stream not available for this camera'
                   : alwaysOn
                     ? 'Live: the server keeps this camera streaming'
-                    : 'Start live MSE (uses about 82% of this camera’s CPU)'
+                    : 'Watch live'
               }
             >
-              Live MSE
+              Live
             </button>
             <button type="button" aria-pressed={!liveOn} disabled={!liveOn} onClick={pause}>
               Pause

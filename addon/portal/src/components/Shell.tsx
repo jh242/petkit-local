@@ -208,7 +208,7 @@ export function CommandPalette({
           const on = ['live', 'connecting'].includes(camState(d, cams[d.id]));
           return {
             g: 'Cameras',
-            label: `${on ? 'Pause' : 'Start live MSE on'} ${shortName(d)}`,
+            label: `${on ? 'Pause' : 'Watch live on'} ${shortName(d)}`,
             run: () => {
               nav({ view: 'cameras' });
               if (on) setCam(d.id, { mode: 'paused', pausedAt: Date.now() / 1000, frame: null });
