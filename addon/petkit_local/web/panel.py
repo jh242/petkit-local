@@ -65,7 +65,7 @@ from petkit_local.web.api.media import api_media_file, api_media_thumb
 from petkit_local.web.api.patchers import api_patcher_apply, api_patcher_status
 from petkit_local.web.api.pets import (
     api_pet_detail, api_pet_face_detail, api_pet_face_photo, api_pet_faces,
-    api_pets_import, api_pets_list_create, api_pets_unbound,
+    api_pets_bind_ref, api_pets_import, api_pets_list_create, api_pets_unbound,
 )
 from petkit_local.web.api.schedules import api_deferred_feed, api_save_schedule
 from petkit_local.web.api.settings import api_blocked, api_info, api_retention, api_settings
@@ -291,6 +291,7 @@ def create_panel_app(registry: DeviceRegistry, ble_registry: BLERegistry | None,
     # dynamic one and every request lands in api_pet_detail with id="unbound".
     app.router.add_get(admin + "/api/pets/unbound", api_pets_unbound)
     app.router.add_post(admin + "/api/pets/import", api_pets_import)
+    app.router.add_post(admin + "/api/pets/unbound/{ref}/bind", api_pets_bind_ref)
     app.router.add_get(admin + "/api/pets/{id}", api_pet_detail)
     app.router.add_post(admin + "/api/pets/{id}", api_pet_detail)
     app.router.add_delete(admin + "/api/pets/{id}", api_pet_detail)

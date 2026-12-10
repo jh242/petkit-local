@@ -3,15 +3,19 @@
 The portal (`addon/portal/`, React + Base UI, built by the Dockerfile's Node
 stage into `web/portal_dist/`) is served at `/portal/`, or at `/` with
 `portal_root` (the stock panel then moves to `/admin/`), and talks ONLY to
-`/api/v1/*`, so every guardrail the agent API enforces (feed caps, the
-cat-inside lock, no destructive actions) holds for it too.
+`/api/v1/*` for everyday use, so every guardrail the agent API enforces (feed
+caps, the cat-inside lock, no destructive actions) holds for it too. Its admin
+pages (schedules, settings, patchers, setup) call the classic `/api/*` routes
+the Admin Console uses, which only a signed-in session reaches.
 
 Authentication is the design doc's "dual auth" (WEB_PORTAL_DESIGN.md §3.4):
 
 * A browser signs in with the panel password and gets `petkit_session`, an
   HMAC-signed, HttpOnly, SameSite=Lax cookie with a 30-day lifetime. On the
   VPS that password is the plaintext already in `.panel_password`.
-* Scripts and `jackh-mcp` keep using `Authorization: Bearer <api_token>`.
+* Scripts and `jackh-mcp` keep using `Authorization: Bearer <api_token>`,
+  which reaches `/api/v1/*` and nothing else: the classic `/api/*` routes the
+  portal's admin pages call are session-only.
 
 When the password is set (`portal_password`), EVERY route on the web port
 except the sign-in itself, the SPA's static shell and `/api/v1/health`
@@ -202,8 +206,18 @@ async def portal_gate(request: web.Request, handler):
         return web.json_response({"ok": False, "error": "cross-origin request refused"}, status=403)
     if not login_required(request.app) or _exempt(request.app, request.path):
         return await handler(request)
-    if request_auth(request) in ("session", "bearer"):
+    kind = request_auth(request)
+    if kind == "session":
         return await handler(request)
+    if kind == "bearer":
+        # The API token is an agent's credential and reaches `/api/v1/*` only,
+        # where the feed cap, the cat-inside lock and "no destructive actions"
+        # are enforced. Everything else on this port is the admin surface
+        # (raw commands, patchers, proxy mode, device removal) and is for a
+        # signed-in person.
+        return web.json_response(
+            {"ok": False, "error": "the API token only reaches /api/v1; sign in for this route"},
+            status=403)
     if request.method == "GET" and "/api/" not in request.path:
         raise web.HTTPFound(_portal_path(request.app) + "#/login")
     return web.json_response({"ok": False, "error": "unauthorized"}, status=401)
