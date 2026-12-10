@@ -4,7 +4,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import {
   adminApi,
-  adminUrl,
   type BlockedRecord,
   type CaptureFile,
   type DeviceLogFile,
@@ -13,6 +12,7 @@ import {
   type Retention,
   type ServerInfo,
 } from '../api';
+import { AddDevicePanel } from '../components/AddDevice';
 import { bytes, ConfirmDialog, errText, Switch } from '../components/ui';
 import { useStore, type Route, type SetupTab } from '../store';
 import { ago, hms, Icon, useNow } from '../util';
@@ -135,8 +135,7 @@ function RetentionPanel() {
   );
 }
 
-function ServerTab() {
-  const { session } = useStore();
+function ServerTab({ nav }: { nav: (r: Route) => void }) {
   const [info, err] = useInfo();
   if (err) return <div className="banner err">{err}</div>;
   if (!info) return <div className="panel skeleton">Loading…</div>;
@@ -172,26 +171,7 @@ function ServerTab() {
             </dl>
           </div>
         </section>
-        <section className="panel" aria-label="Add a device">
-          <div className="panel-head">
-            <h2>Add a device</h2>
-          </div>
-          <div
-            className="panel-body t2"
-            style={{ display: 'flex', flexDirection: 'column', gap: 8 }}
-          >
-            <span>
-              Provisioning talks to the device over Web Bluetooth and has not moved to the portal
-              yet. Use the Admin Console in Chrome on a computer with Bluetooth.
-            </span>
-            <div>
-              <a className="btn" href={adminUrl(session)} target="_blank" rel="noreferrer">
-                Open Admin Console
-                <Icon name="out" size={12} />
-              </a>
-            </div>
-          </div>
-        </section>
+        <AddDevicePanel apiUrl={info.api_url} nav={nav} />
       </div>
       <div className="stack">
         <RetentionPanel />
@@ -737,7 +717,7 @@ export function SetupView({ tab, nav }: { tab: SetupTab; nav: (r: Route) => void
           </button>
         ))}
       </div>
-      {tab === 'proxy' ? <ProxyTab /> : tab === 'logs' ? <LogsTab /> : <ServerTab />}
+      {tab === 'proxy' ? <ProxyTab /> : tab === 'logs' ? <LogsTab /> : <ServerTab nav={nav} />}
     </div>
   );
 }

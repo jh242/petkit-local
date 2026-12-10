@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react';
 import type { Device } from '../api';
 import { mediaUrl } from '../api';
 import { camState, useStore } from '../store';
+import { TalkButton } from './Talk';
 import { ago, camAspect, camRes, hms, Icon, nowSec, shortName, useNow } from '../util';
 
 const CONNECT_SECONDS = 6;
@@ -26,12 +27,15 @@ export function CameraTile({
   focused,
   onFocus,
   onLatestClip,
+  talk,
 }: {
   device: Device;
   variant: 'grid' | 'device';
   focused?: boolean;
   onFocus?: () => void;
   onLatestClip: () => void;
+  /** The `talk` patcher is applied: offer hold-to-talk. */
+  talk?: boolean;
 }) {
   const { cams, setCam, snaps, say } = useStore();
   const c = cams[d.id];
@@ -207,6 +211,7 @@ export function CameraTile({
               Pause
             </button>
           </div>
+          {talk && variant === 'device' && d.online && <TalkButton device={d} />}
           {st === 'live' && (
             <button
               type="button"

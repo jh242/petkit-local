@@ -2,14 +2,9 @@
 // Console's device panel does that is not a daily control. Writes go to the
 // classic /api/* routes, which the server only lets a signed-in session reach.
 import { useCallback, useEffect, useState } from 'react';
-import {
-  adminApi,
-  adminUrl,
-  type AdminDevice,
-  type AdminEntity,
-  type Device,
-  type Patcher,
-} from '../api';
+import { adminApi, type AdminDevice, type AdminEntity, type Device, type Patcher } from '../api';
+import { BlePanel } from '../components/Ble';
+import { SoundsPanel } from '../components/Sounds';
 import { ConfirmDialog, errText, Switch, syncNote } from '../components/ui';
 import { useStore, type Route } from '../store';
 import { ago, Icon, pad, shortName, useNow } from '../util';
@@ -37,7 +32,7 @@ export function useAdminDetail(id: number, enabled: boolean, refreshKey: unknown
 // ---------------------------------------------------------------- settings
 const CONTROL = ['switch', 'number', 'select', 'time'];
 
-const isOn = (v: unknown) => v === 1 || v === true || v === '1' || v === 'ON';
+export const isOn = (v: unknown) => v === 1 || v === true || v === '1' || v === 'ON';
 
 const clock = (v: unknown) => {
   const n = Number(v);
@@ -45,13 +40,19 @@ const clock = (v: unknown) => {
   return `${pad(Math.floor(n / 3600))}:${pad(Math.floor((n / 60) % 60))}`;
 };
 
-function selected(e: AdminEntity) {
+export function selected(e: AdminEntity) {
   const values = e.option_values?.length ? e.option_values : (e.options ?? []).map((_, i) => i);
   const i = values.findIndex(v => String(v) === String(e.value));
   return i >= 0 ? (e.options ?? [])[i] : '';
 }
 
-function EntityControl({ e, onSet }: { e: AdminEntity; onSet: (value: string) => Promise<void> }) {
+export function EntityControl({
+  e,
+  onSet,
+}: {
+  e: AdminEntity;
+  onSet: (value: string) => Promise<void>;
+}) {
   const [draft, setDraft] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const run = async (v: string) => {
@@ -148,7 +149,7 @@ export function SettingsTab({
   detail: AdminDevice | null;
   reload: () => void;
 }) {
-  const { say, session } = useStore();
+  const { say } = useStore();
   if (!detail) return <div className="panel skeleton">Loading…</div>;
   const controls = detail.entities
     .filter(e => CONTROL.includes(e.component) && e.settable)
@@ -234,26 +235,8 @@ export function SettingsTab({
             </div>
           </section>
         )}
-        <section className="panel" aria-label="More in the Admin Console">
-          <div className="panel-head">
-            <h2>Still in the Admin Console</h2>
-          </div>
-          <div
-            className="panel-body t2"
-            style={{ display: 'flex', flexDirection: 'column', gap: 8 }}
-          >
-            <span>
-              {dev.is_camera && dev.is_feeder ? 'Custom sounds and two-way talk, ' : ''}Bluetooth
-              accessories and adding a device over Bluetooth have not moved to the portal yet.
-            </span>
-            <div>
-              <a className="btn" href={adminUrl(session)} target="_blank" rel="noreferrer">
-                Open Admin Console
-                <Icon name="out" size={12} />
-              </a>
-            </div>
-          </div>
-        </section>
+        {dev.is_camera && dev.is_feeder && <SoundsPanel dev={dev} detail={detail} />}
+        <BlePanel dev={dev} />
       </div>
     </div>
   );

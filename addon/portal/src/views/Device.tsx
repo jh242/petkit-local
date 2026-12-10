@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { api, type Device, type DeviceDetail } from '../api';
+import { adminApi, api, type Device, type DeviceDetail } from '../api';
 import { EventRows } from '../components/Activity';
 import {
   ActionButton,
@@ -237,6 +237,19 @@ export function DeviceView({
     };
   }, [id, pickupKey]);
   const [admin, , reloadAdmin] = useAdminDetail(id, tab !== 'overview', pickupKey);
+  const isCam = !!d?.is_camera;
+  const [talk, setTalk] = useState(false);
+  useEffect(() => {
+    if (!isCam) return setTalk(false);
+    let live = true;
+    adminApi.patchers(id).then(
+      r => live && setTalk(!!r.patchers.talk?.applied),
+      () => live && setTalk(false),
+    );
+    return () => {
+      live = false;
+    };
+  }, [id, isCam]);
 
   if (!devices) return <div className="page skeleton">Loading…</div>;
   if (!d) return <div className="page t2">No device {id} on this server.</div>;
@@ -290,6 +303,7 @@ export function DeviceView({
               <CameraTile
                 device={d}
                 variant="device"
+                talk={talk}
                 onLatestClip={() => openLatestClip(events, d, setClip, say)}
               />
             )}

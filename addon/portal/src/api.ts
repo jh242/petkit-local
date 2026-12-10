@@ -311,6 +311,46 @@ export type AdminDevice = {
 
 export type Delivery = { ok: boolean; delivered: string };
 
+export type BleAccessory = {
+  petkit_id: number;
+  ble_type: string;
+  name: string;
+  parent_name: string;
+  parent_type: string;
+  parent_online: boolean;
+  last_seen: number | null;
+  entities: AdminEntity[];
+  mac: string;
+  secret: string;
+  interval: number;
+  link_with: number;
+  serial_number: string;
+  scan_type: number;
+  scan_type_is_guessed: boolean;
+  wire_entry: { type?: number } & Record<string, unknown>;
+  state: Record<string, unknown>;
+};
+export type BlePair = {
+  ble_type: string;
+  mac: string;
+  secret: string;
+  serial_number: string;
+  link_with: number;
+  petkit_id?: number;
+  interval?: number;
+  scan_type?: number;
+};
+
+export type Sound = {
+  id: number;
+  name: string;
+  filename: string;
+  size: number;
+  digest: string;
+  duration: number;
+  uploaded_at: number;
+};
+
 export type Patcher = {
   id: string;
   name: string;
@@ -498,4 +538,43 @@ export const adminApi = {
       `devicelogs/${rel.split('/').map(enc).join('/')}?limit=500&q=${enc(q)}`,
     ),
   hubEvents: () => admin<HubEvent[]>('events?limit=200'),
+
+  ble: () => admin<{ accessories: BleAccessory[] }>('ble').then(r => r.accessories),
+  blePair: (p: BlePair) =>
+    admin<{ accessories: BleAccessory[] }>('ble', { method: 'POST', json: p }).then(
+      r => r.accessories,
+    ),
+  bleImport: (deviceId: number) =>
+    admin<{
+      imported: number;
+      results: { outcome: string; petkit_id?: number; ble_type?: string; endpoint?: string }[];
+      accessories: BleAccessory[];
+    }>('ble/import', { method: 'POST', json: { device_id: deviceId } }),
+  bleUnpair: (id: number) =>
+    admin<{ ok: boolean; note: string }>(`ble/${id}`, { method: 'DELETE' }),
+  bleEntity: (id: number, entity: string, value: string) =>
+    admin<{ ok: boolean; delivered: string }>(`ble/${id}/command`, {
+      method: 'POST',
+      json: { entity, value },
+    }),
+  blePoll: (id: number) => admin<{ ok: boolean }>(`ble/${id}/poll`, { method: 'POST' }),
+
+  sounds: (id: number) => admin<{ sounds: Sound[] }>(`devices/${id}/sounds`).then(r => r.sounds),
+  uploadSound: (id: number, file: File) => {
+    const form = new FormData();
+    form.append('file', file);
+    return admin<{ ok: boolean; sound: Sound }>(`devices/${id}/sounds`, {
+      method: 'POST',
+      body: form,
+    });
+  },
+  playSound: (id: number, soundId: number) =>
+    admin<Delivery>(`devices/${id}/sounds/${soundId}/play`, { method: 'POST' }),
+  selectSound: (id: number, soundId: number) =>
+    admin<Delivery>(`devices/${id}/sounds/${soundId}/select`, { method: 'POST' }),
+  deleteSound: (id: number, soundId: number) =>
+    admin<{ ok: boolean }>(`devices/${id}/sounds/${soundId}`, { method: 'DELETE' }),
+  /** WebSocket URL for two-way talk (browser mic -> device speaker). */
+  talkUrl: (id: number) =>
+    new URL(adminHref(`api/devices/${id}/talk`), location.href).href.replace(/^http/, 'ws'),
 };

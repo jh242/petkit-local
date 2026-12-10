@@ -1457,3 +1457,27 @@ details.adv[open] > summary {
   color: var(--text-2);
   margin: 24px 0 10px;
 }
+
+/* ---- Bluetooth accessories ------------------------------------------- */
+.ble-acc {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--r);
+}
+.ble-acc .kv {
+  grid-template-columns: 140px minmax(0, 1fr);
+}
+.ble-form {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 10px;
+  margin-top: 8px;
+}
+.ble-form label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
