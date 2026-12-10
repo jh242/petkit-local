@@ -30,10 +30,17 @@ It is deliberately a child process rather than a library. go2rtc is Go, it is
 already the thing Home Assistant itself ships for WebRTC, and re-implementing an
 RTSP server in Python to avoid one `exec` would be the worse trade.
 
-**The device is only streamed from while someone is watching.** go2rtc dials the
-producer on the first consumer and drops it when the last one leaves, which is
-why this is a sidecar and not a frame pump — a device sitting at 82% CPU should
-not stream 24/7 to fill a thumbnail.
+**By default the device is only streamed from while someone is watching.**
+go2rtc dials the producer on the first consumer and drops it when the last one
+leaves, which is why this is a sidecar and not a frame pump — a device sitting
+at 82% CPU should not stream 24/7 to fill a thumbnail.
+
+`live_always_on` (a panel setting, off by default) is the deliberate exception:
+the supervisor then holds one consumer per camera itself (`_hold`), so go2rtc
+keeps the producer open, a viewer joins an already-running stream with no
+cooldown, and the device streams for as long as it is online. Viewers still
+cost the device nothing extra — go2rtc fans the one connection out — but the
+encoder never rests and the uplink carries ~1 Mbps per camera around the clock.
 """
 from __future__ import annotations
 
@@ -69,6 +76,11 @@ API_ADDR = "127.0.0.1:1984"
 #: `mqtt/upstream.py`: the panel's only contract is that it mutates shared
 #: state, so this is polled rather than subscribed to.
 SUPERVISE_INTERVAL_SECONDS = 30.0
+
+#: Back-off for an always-on holder whose stream ended or never opened. The
+#: floor is tserver's reconnect cooldown: retrying inside it is refused anyway.
+HOLD_RETRY_MIN_SECONDS = 6.0
+HOLD_RETRY_MAX_SECONDS = 120.0
 
 #: How long a probe result is trusted. Long on purpose — see `probe_stream`.
 PROBE_TTL_SECONDS = 600.0
@@ -209,7 +221,8 @@ class Go2rtc:
 
     def __init__(self, registry: DeviceRegistry, *, data_dir: str,
                  on_change: Any | None = None,
-                 api_listen: str = API_ADDR) -> None:
+                 api_listen: str = API_ADDR,
+                 live_config: dict[str, Any] | None = None) -> None:
         """
         Args:
             on_change: Awaited after the child starts or stops, so whatever
@@ -220,6 +233,8 @@ class Go2rtc:
             api_listen: Bind address for go2rtc's HTTP/MSE API (default
                 `127.0.0.1:1984`). Set to `0.0.0.0:1984` inside Docker only when
                 the host mapping itself is loopback-restricted (`127.0.0.1:1984:1984`).
+            live_config: The shared app config, read each pass for
+                `live_always_on`, so the panel toggle applies without a restart.
         """
         self._registry = registry
         self._on_change = on_change
@@ -231,6 +246,9 @@ class Go2rtc:
         #: petkit_id -> (monotonic deadline, verdict). Probing costs one of the
         #: device's connections, and tserver only reliably has one.
         self._probes: dict[int, tuple[float, bool]] = {}
+        self._live_config = live_config if live_config is not None else {}
+        #: stream name -> the task holding it open while `live_always_on`.
+        self._holders: dict[str, asyncio.Task[None]] = {}
 
     @property
     def _local_api_addr(self) -> str:
@@ -265,6 +283,56 @@ class Go2rtc:
     def wanted(self) -> bool:
         """Whether go2rtc should be running: it exists and has a camera to serve."""
         return have_go2rtc() and bool(self.desired_streams())
+
+    @property
+    def always_on(self) -> bool:
+        """Whether the panel asked for every camera to stream continuously."""
+        return bool(self._live_config.get("live_always_on", False))
+
+    def reconcile_holders(self) -> None:
+        """Hold exactly the streams `live_always_on` wants held, and no others."""
+        wanted = set(self.desired_streams()) if (self.always_on and self.running) else set()
+        for name in list(self._holders):
+            if name not in wanted or self._holders[name].done():
+                self._holders.pop(name).cancel()
+        for name in wanted - set(self._holders):
+            self._holders[name] = asyncio.create_task(self._hold(name), name=f"go2rtc-hold-{name}")
+
+    def _cancel_holders(self) -> None:
+        for task in self._holders.values():
+            task.cancel()
+        self._holders.clear()
+
+    async def _hold(self, name: str) -> None:
+        """Be the consumer that keeps `name`'s producer open, forever.
+
+        Reads go2rtc's own FLV re-stream over loopback and throws it away: the
+        bytes are not the point, the open consumer is. Reconnects with back-off
+        when the stream ends (device rebooted, go2rtc restarted, tserver
+        refused us inside its cooldown).
+        """
+        delay = HOLD_RETRY_MIN_SECONDS
+        url = f"http://{self._local_api_addr}/api/stream.flv?src={name}"
+        while True:
+            started = time.monotonic()
+            try:
+                async with aiohttp.ClientSession() as session:
+                    async with session.get(
+                        url, timeout=aiohttp.ClientTimeout(total=None, sock_read=30),
+                    ) as resp:
+                        if resp.status == 200:
+                            async for _ in resp.content.iter_chunked(64 * 1024):
+                                pass
+            except asyncio.CancelledError:
+                raise
+            except Exception as e:
+                log.debug("go2rtc: always-on hold of %s dropped: %s", name, e)
+            # A stream that ran for a while earns a fast retry; one that keeps
+            # failing at once backs off so a dead camera is not hammered.
+            if time.monotonic() - started > 60:
+                delay = HOLD_RETRY_MIN_SECONDS
+            await asyncio.sleep(delay)
+            delay = min(delay * 2, HOLD_RETRY_MAX_SECONDS)
 
     async def _watched_streams(self) -> set[str]:
         """Stream names go2rtc currently has a viewer on.
@@ -331,6 +399,7 @@ class Go2rtc:
                 try:
                     await self.refresh_probes()
                     await self.reconcile()
+                    self.reconcile_holders()
                 except asyncio.CancelledError:
                     raise
                 except Exception:
@@ -388,6 +457,7 @@ class Go2rtc:
 
     async def stop(self) -> None:
         """Kill and reap the child. Idempotent, and safe to call twice."""
+        self._cancel_holders()
         proc, self._proc = self._proc, None
         self._rendered = ""
         if proc is None or proc.returncode is not None:

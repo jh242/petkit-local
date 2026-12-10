@@ -131,7 +131,7 @@ function Accessory({
           </span>
         </div>
       )}
-      {sensors.length > 0 && (
+      {sensors.length > 0 && !!a.last_seen && (
         <dl className="kv">
           {sensors.map(e => (
             <div key={e.key} style={{ display: 'contents' }}>

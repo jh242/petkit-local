@@ -26,6 +26,8 @@ export type LiveStream = {
   rtsp_url: string | null;
   mse_path: string | null;
   public_live_url: string | null;
+  /** The server keeps this stream running: start live without being asked. */
+  always_on?: boolean;
 };
 
 export type Device = {
@@ -389,6 +391,7 @@ export type LiveSettings = {
   proxy_mqtt_bridge: boolean;
   proxy_only: string;
   capture: boolean;
+  live_always_on: boolean;
 };
 
 export type ServerInfo = {

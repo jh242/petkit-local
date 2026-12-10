@@ -135,8 +135,55 @@ function RetentionPanel() {
   );
 }
 
+function LiveViewPanel({ info, reload }: { info: ServerInfo; reload: () => unknown }) {
+  const { say, refreshDevices } = useStore();
+  const [busy, setBusy] = useState(false);
+  const on = !!info.settings.live_always_on;
+  return (
+    <section className="panel" aria-label="Live view">
+      <div className="panel-head">
+        <h2>Live view</h2>
+      </div>
+      <div className="rows">
+        <div className="set">
+          <div style={{ minWidth: 0 }}>
+            <div>Keep cameras streaming</div>
+            <div className="hint">
+              The server holds one stream per camera and every viewer shares it, so live opens
+              instantly. The cameras stream around the clock, about 1 Mbps of upload each.
+            </div>
+          </div>
+          <Switch
+            checked={on}
+            label="Keep cameras streaming"
+            disabled={busy || !info.settings_writable}
+            onChange={async v => {
+              setBusy(true);
+              try {
+                await adminApi.settings({ live_always_on: v });
+                await reload();
+                refreshDevices();
+                say(
+                  'ok',
+                  v
+                    ? 'Cameras will stay live. The server picks it up within 30 seconds.'
+                    : 'Cameras stream only while someone watches.',
+                );
+              } catch (ex) {
+                say('err', errText(ex));
+              } finally {
+                setBusy(false);
+              }
+            }}
+          />
+        </div>
+      </div>
+    </section>
+  );
+}
+
 function ServerTab({ nav }: { nav: (r: Route) => void }) {
-  const [info, err] = useInfo();
+  const [info, err, reload] = useInfo();
   if (err) return <div className="banner err">{err}</div>;
   if (!info) return <div className="panel skeleton">Loading…</div>;
   const rows: [string, React.ReactNode][] = [
@@ -174,6 +221,7 @@ function ServerTab({ nav }: { nav: (r: Route) => void }) {
         <AddDevicePanel apiUrl={info.api_url} nav={nav} />
       </div>
       <div className="stack">
+        <LiveViewPanel info={info} reload={reload} />
         <RetentionPanel />
       </div>
     </div>

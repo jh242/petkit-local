@@ -46,6 +46,7 @@ PANEL_LIVE_KEYS = (
     "proxy_mqtt_bridge",
     "proxy_only",
     "capture",
+    "live_always_on",
 )
 OVERRIDES_FILENAME = "settings_overrides.json"
 
@@ -349,6 +350,11 @@ class Config:
     #: (`mqtt/upstream.py`). Only has an effect while proxy mode is on and the
     #: real credentials have been learned from a proxied dev_iot_device_info.
     proxy_mqtt_bridge: bool = True
+    #: Keep every patched camera streaming to go2rtc around the clock, so live
+    #: view opens instantly instead of after tserver's ~6 s cooldown. Off by
+    #: default: it holds the device's encoder busy 24/7 and costs ~1 Mbps of
+    #: uplink per camera (`media/go2rtc.py`).
+    live_always_on: bool = False
 
     ha_mqtt_host: str = "localhost"
     ha_mqtt_port: int = 1883
@@ -450,6 +456,7 @@ class Config:
             "proxy_media_real_oss": self.proxy_media_real_oss,
             "proxy_local_cvr_window": self.proxy_local_cvr_window,
             "proxy_mqtt_bridge": self.proxy_mqtt_bridge,
+            "live_always_on": self.live_always_on,
             "proxy_only": self.proxy_only,
             "capture": self.capture,
             "capture_dir": self.capture_dir,

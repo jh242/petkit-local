@@ -97,6 +97,7 @@ async def test_v1_auth_and_health():
         assert "maintenance_start" not in litter["safe_actions"]
         assert litter["live_stream"]["available"] is True
         assert litter["live_stream"]["public_live_url"] == "https://petkit.jackh.cloud/live/stream.html?src=101"
+        assert litter["live_stream"]["always_on"] is False
 
         r_feeder = await c.get("/api/v1/devices/d4sh", headers=headers)
         assert r_feeder.status == 200

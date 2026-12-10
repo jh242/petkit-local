@@ -61,6 +61,14 @@ export function CameraTile({
     };
   }, [st, d.id, setCam]);
 
+  // Always-on: the server holds the stream open, so there is no device cost to
+  // watching and no cooldown to wait out. Go live by default; a Pause sticks.
+  const alwaysOn = !!d.live_stream?.always_on;
+  useEffect(() => {
+    if (alwaysOn && canLive && d.online && (!c || c.mode === 'snapshot'))
+      setCam(d.id, { mode: 'connecting', connectAt: nowSec() });
+  }, [alwaysOn, canLive, d.online, c, d.id, setCam]);
+
   // The device went offline or lost its stream: drop back to a still.
   useEffect(() => {
     if (!canLive && c && (c.mode === 'live' || c.mode === 'connecting'))
@@ -200,9 +208,11 @@ export function CameraTile({
               disabled={!canLive}
               onClick={start}
               title={
-                canLive
-                  ? 'Start live MSE (uses about 82% of this camera’s CPU)'
-                  : 'Live stream not available for this camera'
+                !canLive
+                  ? 'Live stream not available for this camera'
+                  : alwaysOn
+                    ? 'Live: the server keeps this camera streaming'
+                    : 'Start live MSE (uses about 82% of this camera’s CPU)'
               }
             >
               Live MSE

@@ -241,6 +241,9 @@ def _live_stream_info(d: Device, go2rtc: Any, public_url: str) -> dict[str, Any]
         "rtsp_url": streams.get("rtsp"),
         "mse_path": mse_path,
         "public_live_url": public_live,
+        # The server is holding this stream open (`live_always_on`), so a
+        # viewer joins a running stream: clients start live without asking.
+        "always_on": bool(available and getattr(go2rtc, "always_on", False)),
     }
 
 

@@ -48,6 +48,7 @@ LIVE_SETTINGS = {
     "proxy_mqtt_bridge": bool,
     "proxy_only": str,
     "capture": bool,
+    "live_always_on": bool,
 }
 
 #: Defaults for `LIVE_SETTINGS`, used when the shared config has no value yet.
@@ -65,6 +66,7 @@ LIVE_SETTING_DEFAULTS = {
     "proxy_mqtt_bridge": True,
     "proxy_only": "",
     "capture": False,
+    "live_always_on": False,
 }
 
 
