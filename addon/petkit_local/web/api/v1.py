@@ -50,6 +50,7 @@ from petkit_local.web.api.devices import DESTRUCTIVE_ACTIONS, _state_doc
 from petkit_local.web.api.media import (
     _has_media, _session_media_urls, api_media_file, api_media_thumb,
 )
+from petkit_local.web.api.settings import persist_overrides
 from petkit_local.web.portal import request_auth
 from petkit_local.web.appkeys import (
     BRIDGE, CFG, EVENT_STORE, FEED_GUARD, GO2RTC, HUB, PET_REGISTRY, REGISTRY,
@@ -413,6 +414,52 @@ def _format_session(s: dict[str, Any], reg: Any, pets: dict[int, dict[str, Any]]
 async def api_v1_health(request: web.Request) -> web.Response:
     """Unauthenticated liveness probe for Docker/Caddy healthchecks."""
     return web.json_response({"ok": True, "service": "petkit-local"})
+
+
+#: What each preset shows, by kind of quantity. Values on the wire never change
+#: (grams, °C, mL, m³, as the devices report them); this is the contract both
+#: the portal and the iOS app render from, so a new kind is added HERE first.
+#: "ca" is Canadian practice, which is mixed: people weigh themselves and their
+#: pets in pounds but buy food by the gram and read °C.
+UNIT_PRESETS: dict[str, dict[str, str]] = {
+    "metric": {"pet_weight": "kg", "litter_weight": "kg", "food": "g",
+               "temperature": "°C", "water": "mL", "air": "m³"},
+    "ca": {"pet_weight": "lb", "litter_weight": "kg", "food": "g",
+           "temperature": "°C", "water": "mL", "air": "m³"},
+    "us": {"pet_weight": "lb", "litter_weight": "lb", "food": "oz",
+           "temperature": "°F", "water": "fl oz", "air": "ft³"},
+}
+
+
+def _units(request: web.Request) -> str:
+    value = (request.app.get("live_config") or {}).get("units") or "metric"
+    return value if value in UNIT_PRESETS else "metric"
+
+
+async def api_v1_preferences(request: web.Request) -> web.Response:
+    """GET/POST the display preferences shared by every client (`units`).
+
+    On /api/v1 rather than the session-only settings route because the iOS
+    app, which holds only the Bearer token, renders from the same preference.
+    It is display-only: nothing a device does changes with it.
+    """
+    if (denied := _check_auth(request)) is not None:
+        return denied
+    if request.method == "POST":
+        body = await _json_body(request)
+        units = body.get("units") if isinstance(body, dict) else None
+        if units not in UNIT_PRESETS:
+            return web.json_response(
+                {"ok": False, "error": f"units must be one of {', '.join(UNIT_PRESETS)}"},
+                status=400)
+        live = request.app.get("live_config")
+        if not isinstance(live, dict):
+            return web.json_response({"ok": False, "error": "not writable"}, status=400)
+        live["units"] = units
+        persist_overrides(request, {"units": units})
+    units = _units(request)
+    return web.json_response({"ok": True, "units": units, "display": UNIT_PRESETS[units],
+                              "presets": UNIT_PRESETS})
 
 
 async def api_v1_devices(request: web.Request) -> web.Response:

@@ -431,3 +431,34 @@ def test_go2rtc_custom_api_listen():
     assert "listen: '0.0.0.0:1984'" in yaml
     g = Go2rtc(DeviceRegistry(), data_dir="/tmp", api_listen="0.0.0.0:1984")
     assert g._local_api_addr == "127.0.0.1:1984"
+
+
+async def test_v1_units_preference_is_shared_and_persisted(tmp_path):
+    """The portal and the iOS app render from one stored preference, and the
+    Bearer token (all the app holds) may set it: it changes display only."""
+    settings_path = tmp_path / "settings_overrides.json"
+    cfg = {"api_token": "tok", "public_url": "", "media_root": "",
+           "settings_path": str(settings_path)}
+    live = {"units": "metric"}
+    app = create_panel_app(DeviceRegistry(), BLERegistry(), EventHub(), cfg, _FakeBridge(),
+                           live_config=live)
+    c = await _mk_client(app)
+    headers = {"Authorization": "Bearer tok"}
+    try:
+        assert (await c.get("/api/v1/preferences")).status == 401
+        body = await (await c.get("/api/v1/preferences", headers=headers)).json()
+        assert body["units"] == "metric" and body["display"]["pet_weight"] == "kg"
+
+        r = await c.post("/api/v1/preferences", headers=headers, json={"units": "ca"})
+        body = await r.json()
+        assert r.status == 200 and body["units"] == "ca"
+        # Canadian practice is mixed: pounds for the cat, grams for its food.
+        assert body["display"] == {"pet_weight": "lb", "litter_weight": "kg", "food": "g",
+                                   "temperature": "°C", "water": "mL", "air": "m³"}
+        assert live["units"] == "ca"
+        assert json.loads(settings_path.read_text())["units"] == "ca"
+
+        r = await c.post("/api/v1/preferences", headers=headers, json={"units": "imperial"})
+        assert r.status == 400 and live["units"] == "ca"
+    finally:
+        await c.close()

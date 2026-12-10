@@ -80,7 +80,7 @@ from petkit_local.web.api.v1 import (
     FeedRateLimiter, api_v1_clean, api_v1_device_detail, api_v1_devices,
     api_v1_events, api_v1_feed, api_v1_fountain, api_v1_health,
     api_v1_media_file, api_v1_media_latest, api_v1_media_thumb,
-    api_v1_pets, api_v1_pets_summary,
+    api_v1_pets, api_v1_pets_summary, api_v1_preferences,
 )
 from petkit_local.web.appkeys import (
     BACKGROUND_TASKS, BLE_REGISTRY, BRIDGE, CFG, EVENT_STORE, FEED_GUARD,
@@ -307,6 +307,8 @@ def create_panel_app(registry: DeviceRegistry, ble_registry: BLERegistry | None,
     app.router.add_post("/api/v1/devices/{id}/feed", api_v1_feed)
     app.router.add_post("/api/v1/devices/{id}/clean", api_v1_clean)
     app.router.add_post("/api/v1/devices/{id}/fountain", api_v1_fountain)
+    app.router.add_get("/api/v1/preferences", api_v1_preferences)
+    app.router.add_post("/api/v1/preferences", api_v1_preferences)
     app.router.add_get("/api/v1/pets", api_v1_pets)
     app.router.add_get("/api/v1/pets/summary", api_v1_pets_summary)
     app.router.add_get("/api/v1/events", api_v1_events)

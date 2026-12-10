@@ -238,6 +238,7 @@ def test_every_live_key_round_trips_through_the_overrides_file():
         "proxy_only": "dev_device_info",
         "capture": True,
         "live_always_on": True,
+        "units": "us",
     }
     assert set(non_default) == set(PANEL_LIVE_KEYS)
 

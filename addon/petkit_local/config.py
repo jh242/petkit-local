@@ -47,6 +47,7 @@ PANEL_LIVE_KEYS = (
     "proxy_only",
     "capture",
     "live_always_on",
+    "units",
 )
 OVERRIDES_FILENAME = "settings_overrides.json"
 
@@ -355,6 +356,10 @@ class Config:
     #: default: it holds the device's encoder busy 24/7 and costs ~1 Mbps of
     #: uplink per camera (`media/go2rtc.py`).
     live_always_on: bool = False
+    #: How clients show measurements: "metric", "us" or "ca" (Canadian mixed:
+    #: pet weight in lb, food in g, °C). A display preference only — every
+    #: API value stays in the device's own unit (`web/api/v1.py::UNIT_PRESETS`).
+    units: str = "metric"
 
     ha_mqtt_host: str = "localhost"
     ha_mqtt_port: int = 1883
@@ -457,6 +462,7 @@ class Config:
             "proxy_local_cvr_window": self.proxy_local_cvr_window,
             "proxy_mqtt_bridge": self.proxy_mqtt_bridge,
             "live_always_on": self.live_always_on,
+            "units": self.units,
             "proxy_only": self.proxy_only,
             "capture": self.capture,
             "capture_dir": self.capture_dir,
