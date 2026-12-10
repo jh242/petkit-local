@@ -16,6 +16,7 @@ import { AddDevicePanel } from '../components/AddDevice';
 import { bytes, ConfirmDialog, errText, Switch } from '../components/ui';
 import { useStore, type Route, type SetupTab } from '../store';
 import { ago, hms, Icon, useNow } from '../util';
+import { UNIT_LABELS, type UnitSystem } from '../units';
 
 const TABS: [SetupTab, string][] = [
   ['server', 'Server'],
@@ -135,6 +136,51 @@ function RetentionPanel() {
   );
 }
 
+function UnitsPanel() {
+  const { units, unitDisplay: u, setUnits, say } = useStore();
+  const [busy, setBusy] = useState(false);
+  return (
+    <section className="panel" aria-label="Units">
+      <div className="panel-head">
+        <h2>Units</h2>
+      </div>
+      <div className="rows">
+        <div className="set">
+          <div style={{ minWidth: 0 }}>
+            <div>Measurements</div>
+            <div className="hint">
+              Pets in {u.pet_weight}, food in {u.food}, litter in {u.litter_weight}, temperature in{' '}
+              {u.temperature}, water in {u.water}. Shared with the iOS app.
+            </div>
+          </div>
+          <div className="seg" role="group" aria-label="Units">
+            {(Object.keys(UNIT_LABELS) as UnitSystem[]).map(k => (
+              <button
+                key={k}
+                type="button"
+                aria-pressed={units === k}
+                disabled={busy}
+                onClick={async () => {
+                  setBusy(true);
+                  try {
+                    await setUnits(k);
+                  } catch (ex) {
+                    say('err', errText(ex));
+                  } finally {
+                    setBusy(false);
+                  }
+                }}
+              >
+                {UNIT_LABELS[k]}
+              </button>
+            ))}
+          </div>
+        </div>
+      </div>
+    </section>
+  );
+}
+
 function LiveViewPanel({ info, reload }: { info: ServerInfo; reload: () => unknown }) {
   const { say, refreshDevices } = useStore();
   const [busy, setBusy] = useState(false);
@@ -221,6 +267,7 @@ function ServerTab({ nav }: { nav: (r: Route) => void }) {
         <AddDevicePanel apiUrl={info.api_url} nav={nav} />
       </div>
       <div className="stack">
+        <UnitsPanel />
         <LiveViewPanel info={info} reload={reload} />
         <RetentionPanel />
       </div>

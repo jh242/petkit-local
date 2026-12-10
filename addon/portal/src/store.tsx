@@ -19,6 +19,7 @@ import {
   type Session,
 } from './api';
 import { nowSec, shortName } from './util';
+import { UNIT_PRESETS, type UnitDisplay, type UnitSystem } from './units';
 
 // ---------------------------------------------------------------- routing
 export type DeviceTab = 'overview' | 'settings' | 'advanced';
@@ -105,6 +106,9 @@ type Store = {
   refreshEvents: () => void;
   pets: Pet[];
   refreshPets: () => void;
+  units: UnitSystem;
+  unitDisplay: UnitDisplay;
+  setUnits: (u: UnitSystem) => Promise<void>;
   snaps: Record<number, Snap>;
   cams: Record<number, Cam>;
   setCam: (id: number, patch: Partial<Cam>) => void;
@@ -231,6 +235,24 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     return () => clearInterval(t);
   }, [authed, fetchEvents, tick]);
 
+  const [units, setUnitsState] = useState<UnitSystem>('metric');
+  const [unitDisplay, setUnitDisplay] = useState<UnitDisplay>(UNIT_PRESETS.metric);
+  useEffect(() => {
+    if (!authed) return;
+    api.preferences().then(
+      p => {
+        setUnitsState(p.units);
+        setUnitDisplay(p.display);
+      },
+      () => {},
+    );
+  }, [authed]);
+  const setUnits = useCallback(async (u: UnitSystem) => {
+    const p = await api.setUnits(u);
+    setUnitsState(p.units);
+    setUnitDisplay(p.display);
+  }, []);
+
   const fetchPets = useCallback(() => {
     api.pets().then(setPets, () => setPets([]));
   }, []);
@@ -313,6 +335,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     refreshEvents: () => void fetchEvents(),
     pets,
     refreshPets: fetchPets,
+    units,
+    unitDisplay,
+    setUnits,
     snaps,
     cams,
     setCam,

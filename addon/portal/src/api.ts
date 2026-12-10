@@ -1,3 +1,4 @@
+import type { UnitDisplay, UnitSystem } from './units';
 // Thin client for /api/v1/* (web/api/v1.py), the portal's own sign-in
 // (web/portal.py), and — for the admin pages only — the classic /api/* routes
 // the Admin Console uses. Everyday controls stay on /api/v1 so its guardrails
@@ -183,7 +184,15 @@ async function call<T>(path: string, init?: RequestInit & { json?: unknown }): P
 export const mediaUrl = (rel: string, thumb = false) =>
   `${ROOT}api/v1/media/${thumb ? 'thumb/' : ''}${rel.replace(/^\/+/, '').split('/').map(encodeURIComponent).join('/')}`;
 
+export type Preferences = {
+  units: UnitSystem;
+  display: UnitDisplay;
+};
+
 export const api = {
+  preferences: () => call<Preferences>('api/v1/preferences'),
+  setUnits: (units: UnitSystem) =>
+    call<Preferences>('api/v1/preferences', { method: 'POST', json: { units } }),
   session: () => call<Session>('portal/api/session'),
   login: (password: string) =>
     call<{ ok: boolean }>('portal/api/login', { method: 'POST', json: { password } }),

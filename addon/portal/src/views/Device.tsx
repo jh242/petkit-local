@@ -15,6 +15,7 @@ import { useStore, type DeviceTab, type Route } from '../store';
 import { AdvancedTab, SettingsTab, useAdminDetail } from './DeviceAdmin';
 import { ago, hm, Icon, kindLabel, pad, shortName, useNow } from '../util';
 import { openLatestClip } from './Cameras';
+import { fmtQty, quantityOf, type UnitDisplay } from '../units';
 
 const PREFERRED: Record<string, string[]> = {
   litter: ['litter_weight', 'waste_bin', 'n60_spray_days', 'rssi', 'last_visit', 'device_status'],
@@ -29,7 +30,9 @@ const PREFERRED: Record<string, string[]> = {
   ],
 };
 
-function fmt(v: unknown, unit: string | null, binary = false) {
+function fmt(v: unknown, unit: string | null, binary = false, key = '', u?: UnitDisplay) {
+  const q = u && typeof v === 'number' ? quantityOf(key, unit) : null;
+  if (q && u) return fmtQty(q, v as number, u);
   if (binary && (v === 0 || v === 1 || v === '0' || v === '1')) return Number(v) ? 'Yes' : 'No';
   if (v === true) return 'Yes';
   if (v === false) return 'No';
@@ -48,6 +51,7 @@ function fmt(v: unknown, unit: string | null, binary = false) {
 
 function Telemetry({ d }: { d: Device }) {
   const now = useNow();
+  const { unitDisplay } = useStore();
   const keys = PREFERRED[d.category] ?? [];
   const rows: [string, React.ReactNode][] = [];
   if (d.is_litter)
@@ -61,7 +65,7 @@ function Telemetry({ d }: { d: Device }) {
     ]);
   for (const k of keys) {
     const s = d.sensors[k];
-    if (s) rows.push([s.name, fmt(s.value, s.unit, s.binary)]);
+    if (s) rows.push([s.name, fmt(s.value, s.unit, s.binary, k, unitDisplay)]);
   }
   const rest = Object.entries(d.sensors).filter(([k]) => !keys.includes(k));
   return (
@@ -95,7 +99,7 @@ function Telemetry({ d }: { d: Device }) {
             {rest.map(([k, s]) => (
               <div key={k}>
                 <dt>{s.name}</dt>
-                <dd>{fmt(s.value, s.unit, s.binary)}</dd>
+                <dd>{fmt(s.value, s.unit, s.binary, k, unitDisplay)}</dd>
               </div>
             ))}
           </dl>

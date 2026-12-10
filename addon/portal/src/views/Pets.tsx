@@ -3,9 +3,10 @@ import { api, type PetSummary } from '../api';
 import { useStore } from '../store';
 import { ago, dur, Icon, useNow } from '../util';
 import { PetsAdmin } from './PetsAdmin';
+import { fmtQty, toDisplay, type UnitDisplay } from '../units';
 
-/** Daily mean weight (kg) from the litter visits that weighed the pet. */
-function useWeightSeries(petId: number, days: number) {
+/** Daily mean weight, in the display unit, from the litter visits that weighed the pet. */
+function useWeightSeries(petId: number, days: number, u: UnitDisplay) {
   const [pts, setPts] = useState<number[] | null>(null);
   useEffect(() => {
     let live = true;
@@ -17,7 +18,7 @@ function useWeightSeries(petId: number, days: number) {
         for (const e of evs) {
           if (!e.weight || e.weight <= 0) continue;
           const k = new Date(e.display_ts * 1000).toDateString();
-          byDay.set(k, [...(byDay.get(k) ?? []), e.weight / 1000]);
+          byDay.set(k, [...(byDay.get(k) ?? []), toDisplay('pet_weight', e.weight, u)]);
         }
         const series = [...byDay.entries()]
           .map(([k, ws]) => ({
@@ -32,11 +33,11 @@ function useWeightSeries(petId: number, days: number) {
     return () => {
       live = false;
     };
-  }, [petId, days]);
+  }, [petId, days, u]);
   return pts;
 }
 
-function Sparkline({ pts }: { pts: number[] }) {
+function Sparkline({ pts, unit }: { pts: number[]; unit: string }) {
   if (pts.length < 2)
     return (
       <p className="t3">
@@ -59,7 +60,7 @@ function Sparkline({ pts }: { pts: number[] }) {
       viewBox={`0 0 ${w} ${h}`}
       style={{ width: '100%', height: 48, overflow: 'visible' }}
       role="img"
-      aria-label={`Weight trend over ${pts.length} weighed days, from ${pts[0]} to ${pts[pts.length - 1]} kg`}
+      aria-label={`Weight trend over ${pts.length} weighed days, from ${pts[0]} to ${pts[pts.length - 1]} ${unit}`}
     >
       <polyline
         points={xy.map(p => p.map(n => n.toFixed(1)).join(',')).join(' ')}
@@ -76,9 +77,10 @@ function Sparkline({ pts }: { pts: number[] }) {
 
 function PetCard({ s, days, faces }: { s: PetSummary; days: number; faces: number }) {
   const now = useNow(30000);
-  const pts = useWeightSeries(s.pet_id, days);
+  const { unitDisplay: u } = useStore();
+  const pts = useWeightSeries(s.pet_id, days, u);
   const ws = s.weight_stats;
-  const kg = (g: number | undefined) => (g ? `${(g / 1000).toFixed(2)} kg` : '—');
+  const kg = (g: number | undefined) => (g ? fmtQty('pet_weight', g, u) : '—');
   return (
     <section className="panel" aria-label={s.name}>
       <div className="panel-head">
@@ -106,7 +108,11 @@ function PetCard({ s, days, faces }: { s: PetSummary; days: number; faces: numbe
           ))}
         </div>
         <div className="t2">
-          {pts === null ? <p className="t3">Loading trend…</p> : <Sparkline pts={pts} />}
+          {pts === null ? (
+            <p className="t3">Loading trend…</p>
+          ) : (
+            <Sparkline pts={pts} unit={u.pet_weight} />
+          )}
         </div>
         <div className="stat3">
           {(

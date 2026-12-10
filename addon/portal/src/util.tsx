@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { Device, PetEvent } from './api';
+import { fmtQty, UNIT_PRESETS, type UnitDisplay } from './units';
 
 export const pad = (n: number) => String(n).padStart(2, '0');
 /** Seconds-since-epoch (what the API speaks) to a local `HH:MM`. */
@@ -57,9 +58,9 @@ export function eventTitle(e: PetEvent) {
   return e.label || e.event_kind || 'Event';
 }
 
-export function eventMeta(e: PetEvent) {
+export function eventMeta(e: PetEvent, u: UnitDisplay = UNIT_PRESETS.metric) {
   const bits: string[] = [];
-  if (e.weight != null && e.weight > 0) bits.push(`${(e.weight / 1000).toFixed(2)} kg`);
+  if (e.weight != null && e.weight > 0) bits.push(fmtQty('pet_weight', e.weight, u));
   const w = e.media?.waste.length ?? 0;
   if (w) bits.push(`${w} waste photo${w === 1 ? '' : 's'}`);
   if (e.media?.video_pending && !e.media.highlight_url) bits.push('video processing');
