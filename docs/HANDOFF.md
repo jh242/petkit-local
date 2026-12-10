@@ -109,15 +109,31 @@ Build before `up -d`, so the downtime is only the container swap.
 
 ## iOS app
 
-Its own handoff is in `~/Workspace/pongo-ios/HANDOFF.md`. The essentials:
+The app has its own handoff at `~/Workspace/pongo-ios/HANDOFF.md`. This is a summary of it.
 
-- **Where:** `~/Workspace/pongo-ios` on Jack's Mac. It is a local git repo with no remote, not part of this repo.
-- **Stage:** a clickable SwiftUI prototype on demo data, with no networking yet. The default plan is to use the VPS with the Bearer token.
-- **Stack:** SwiftUI, iOS 27, Swift 6 and Liquid Glass, generated with XcodeGen (`project.yml`). Bundle ID `cloud.jackh.pongo`, iPhone only. Layouts target the iPhone 18 Pro and iPhone Duo.
-- **Icon:** the final J2 icon is in the project files at `app-icon/pongo-app-icon-1024.png`, and in the app at `Pongo/Assets.xcassets/AppIcon.appiconset/icon-1024.png`.
-- **Behaviour:** it matches the portal: one-tap actions, the same cat-inside rules and the units toggle. It should read `/api/v1/preferences` once it is networked.
-- **TestFlight is blocked on Jack.**
-  - Apple's compliance verification on App Store Connect has to clear.
-  - The App Store Connect app has to be created with bundle `cloud.jackh.pongo`.
-  - The team needs confirming. Xcode uses "Yang Hu" (`GQNYY47R5M`), but the Mac's only signing certificate is for a different team (`75D24HY2XF`).
-  - Once those are done, `scripts/testflight.sh` archives and uploads in one command.
+- **Where:** `~/Workspace/pongo-ios` on Jack's Mac. It is a local git repo with no remote and is not part of petkit-local.
+- **Stage:** connected to `petkit.jackh.cloud` as of 2026-12-10.
+  - Sign-in uses the portal password and the portal's 30-day session cookie.
+  - Devices, activity, pets and schedules come from `/api/v1`. Schedules are read-only.
+  - Live video runs the portal's MSE player over go2rtc's WebSocket inside a WKWebView, because go2rtc's HLS stalls in AVPlayer. Video stops only when the app goes to the background, and rejoins when it returns.
+  - Demo mode has been removed.
+  - The fountain (W7H) has no go2rtc stream, so it shows its latest snapshot.
+- **On Jack's iPhone Duo:** installed with development signing on the paid team "Yang Hu" (`GQNYY47R5M`), valid for up to a year. To reinstall, build with `DEVELOPMENT_TEAM=GQNYY47R5M -allowProvisioningUpdates`, then run `xcrun devicectl device install app`.
+- **Stack:** SwiftUI, iOS 27, Swift 6 and Liquid Glass.
+  - XcodeGen generates the project: edit `project.yml`, then run `xcodegen generate`.
+  - Bundle `cloud.jackh.pongo`, iPhone only.
+  - `Pongo/Model/API.swift` is the API client, and `PongoStore.swift` does the polling.
+  - The `-liveTest ws://…` launch flag is for debugging. `scripts/shoot.sh` takes screenshots.
+- **Layouts:** chosen by `horizontalSizeClass` only. The app uses no `UIRequiresFullScreen`, UIScreen or orientation APIs.
+  - Compact (iPhone 18 Pro, folded Duo): five tabs. Cameras page through one at a time, with name chips underneath.
+  - Regular (unfolded Duo): the system icon rail without labels, which Jack chose over a custom left sidebar, with a tab per device. Cameras are centred in balanced rows, like the portal's `fitCams`.
+- **Behaviour:**
+  - Stream states are snapshot, connecting, live, paused, unavailable and offline.
+  - Queued commands show an indicator, and the feeder shows its 6-hour feed-cap meter.
+  - Device actions are one tap. When a cat is inside, Deodorize, Reset and Resume warn first, and Clean and Level need a hold to override. Only hard-to-undo admin actions confirm, and none of those are in the app yet.
+  - Units come from the shared server preference at `/api/v1/preferences` (metric, ca or us).
+- **Icon:** J2, two glass cat silhouettes (Pebble and Bongo). It is at `Pongo/Assets.xcassets/AppIcon.appiconset/icon-1024.png`, and also in the project files at `app-icon/pongo-app-icon-1024.png`.
+- **TestFlight: blocked.**
+  - Ready: the Release archive builds, the icon is in, `ITSAppUsesNonExemptEncryption=NO` is set, and `scripts/testflight.sh` with `ExportOptions.plist` archives and uploads (internal testing only).
+  - Waiting on Jack: Apple's compliance verification, then creating the App Store Connect app with bundle `cloud.jackh.pongo`.
+  - Any team works. Yang Hu signs.
