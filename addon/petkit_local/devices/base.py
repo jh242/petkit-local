@@ -380,6 +380,11 @@ class Device:
         self.command_queue.clear()
         return cmds
 
+    @property
+    def last_ip(self) -> str:
+        """The device's LAN address as last reported, or "" (persisted as such)."""
+        return self.state.get("ip") or ""
+
     def to_dict(self) -> dict[str, Any]:
         """The persisted form: identity, MQTT credentials and `config` only.
 
@@ -404,6 +409,13 @@ class Device:
             "api_secret": self.api_secret,
             "config": self.config,
             "created_at": self.created_at,
+            # The one piece of live state kept: the camera stream, the patchers
+            # and SSH all need the address, and it arrives only in a state
+            # report — which a device sends hours apart. Without this every
+            # restart left live view dead until the next one. Unlike "online"
+            # it is safe to restore stale: the stream probe checks it before
+            # anything uses it, and the next report overwrites it.
+            "last_ip": self.last_ip,
         }
 
     @classmethod
@@ -431,4 +443,6 @@ class Device:
         d.api_secret = data.get("api_secret", d.api_secret)
         d.config = data.get("config", {})
         d.created_at = data.get("created_at", d.created_at)
+        if isinstance(data.get("last_ip"), str) and data["last_ip"]:
+            d.state["ip"] = data["last_ip"]
         return d

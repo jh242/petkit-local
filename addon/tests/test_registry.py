@@ -379,3 +379,19 @@ def test_every_persisted_field_is_restored():
 
     for key, value in stored.items():
         assert getattr(restored, key) == value, f"{key} was persisted but not restored"
+
+
+def test_the_last_known_ip_survives_a_restart_and_nothing_else_live_does():
+    """A camera's address arrives only in a state report, hours apart; losing it
+    on restart left live view and the patchers dead until the next one."""
+    from petkit_local.devices.base import Device
+
+    d = Device(device_type="t5", petkit_id=7, serial_number="SN7")
+    d.state.update({"ip": "192.168.1.189", "workState": 1})
+    d.online = True
+    back = Device.from_dict(d.to_dict())
+    assert back.state == {"ip": "192.168.1.189"}
+    assert back.online is False
+
+    fresh = Device.from_dict(Device(device_type="t5", petkit_id=8).to_dict())
+    assert "ip" not in fresh.state

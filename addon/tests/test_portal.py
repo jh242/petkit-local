@@ -92,7 +92,27 @@ async def test_bearer_still_works_with_a_password():
     try:
         h = {"Authorization": "Bearer tok"}
         assert (await c.get("/api/v1/devices", headers=h)).status == 200
-        assert (await c.get("/api/devices", headers=h)).status == 200
+        assert (await c.get("/api/v1/auth/check", headers=h)).status == 200
+    finally:
+        await c.close()
+
+
+async def test_bearer_cannot_reach_the_admin_routes():
+    """The agent token stops at /api/v1: no raw commands, patchers or removal."""
+    app, _ = _app(portal_password="pw", api_token="tok")
+    c = await _client(app)
+    try:
+        h = {"Authorization": "Bearer tok"}
+        assert (await c.get("/api/devices", headers=h)).status == 403
+        r = await c.post("/api/devices/101/command", headers=h,
+                         json={"action": "dump_litter"})
+        assert r.status == 403
+        assert (await c.delete("/api/devices/101", headers=h)).status == 403
+        assert (await c.get("/api/settings", headers=h)).status == 403
+        assert (await c.get("/", headers=h, allow_redirects=False)).status == 403
+        # A signed-in person still can.
+        await _login(c)
+        assert (await c.get("/api/devices")).status == 200
     finally:
         await c.close()
 

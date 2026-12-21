@@ -1016,7 +1016,8 @@ button.ev:hover {
 .feed.still img {
   filter: grayscale(0.35) brightness(0.8);
 }
-.feed iframe {
+.feed .live-slot,
+.feed video.live {
   position: absolute;
   inset: 0;
   width: 100%;
@@ -1024,7 +1025,7 @@ button.ev:hover {
   border: 0;
   background: var(--well);
 }
-.feed iframe.hidden {
+.feed .live-slot.hidden {
   opacity: 0;
   pointer-events: none;
 }
@@ -1146,4 +1147,338 @@ button.ev:hover {
 }
 .tele:has(> div:nth-child(2):last-child) {
   grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+/* ---- Schedules: day map + editors ---------------------------------------- */
+.daymap {
+  display: grid;
+  grid-template-columns: 210px minmax(0, 1fr);
+  gap: 6px 12px;
+  align-items: center;
+}
+.daymap .lbl {
+  font-size: 12px;
+  color: var(--text-2);
+}
+.dtrack {
+  position: relative;
+  height: 20px;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.02);
+  border: 1px solid var(--border);
+}
+.dtrack .empty {
+  position: absolute;
+  left: 8px;
+  top: 0;
+  font-size: 11px;
+  line-height: 18px;
+  color: var(--text-3);
+}
+.dbar {
+  position: absolute;
+  top: 3px;
+  bottom: 3px;
+  border-radius: 3px;
+  background: rgba(255, 255, 255, 0.24);
+}
+.dbar.off {
+  background: repeating-linear-gradient(
+    135deg,
+    rgba(255, 255, 255, 0.12) 0 3px,
+    transparent 3px 7px
+  );
+}
+.dtick {
+  position: absolute;
+  top: 2px;
+  bottom: 2px;
+  width: 2px;
+  margin-left: -1px;
+  background: var(--text);
+  border-radius: 1px;
+}
+.dtick.off {
+  background: var(--text-3);
+}
+.dtick b {
+  position: absolute;
+  left: 6px;
+  top: -1px;
+  font: 400 10px/16px var(--mono);
+  color: var(--text-2);
+  white-space: nowrap;
+}
+.daymap .axis {
+  grid-column: 2;
+}
+.daymap .now-line {
+  top: -1px;
+  bottom: -1px;
+}
+.sched-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 12px;
+  align-items: center;
+  padding: 9px 14px;
+}
+.ed-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.ed-group {
+  border: 1px solid var(--glass-border);
+  border-radius: var(--r);
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.daypick button {
+  width: 34px;
+  height: 26px;
+  padding: 0;
+  border-radius: var(--r-sm);
+  border: 1px solid var(--border);
+  background: transparent;
+  font-size: 11px;
+  color: var(--text-3);
+}
+.daypick button[aria-pressed='true'] {
+  background: var(--surface-active);
+  color: var(--text);
+  border-color: var(--border-strong);
+}
+.input.time {
+  width: 128px;
+}
+.input.num {
+  width: 70px;
+}
+.input.auto {
+  width: auto;
+}
+textarea.input {
+  resize: vertical;
+  font: 12px/1.5 var(--mono);
+}
+.dialog.xwide {
+  width: min(780px, calc(100vw - 32px));
+}
+.dialog-body.scroll {
+  max-height: 64vh;
+  overflow-y: auto;
+}
+
+/* ---- Settings, admin tables, logs ----------------------------------------- */
+.set {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 12px;
+  align-items: center;
+  padding: 9px 14px;
+}
+.set .hint {
+  font-size: 12px;
+  color: var(--text-3);
+}
+.kv {
+  display: grid;
+  grid-template-columns: 190px minmax(0, 1fr);
+  gap: 8px 12px;
+}
+.kv dt {
+  color: var(--text-3);
+  font-size: 12px;
+}
+.kv dd {
+  font: 12px/1.45 var(--mono);
+  overflow-wrap: anywhere;
+}
+.code {
+  font: 11px/1.55 var(--mono);
+  background: var(--well);
+  border: 1px solid var(--border);
+  border-radius: var(--r);
+  padding: 10px 12px;
+  max-height: 280px;
+  overflow: auto;
+  white-space: pre;
+  color: var(--text-2);
+  margin: 0;
+}
+.logv {
+  font: 11px/1.7 var(--mono);
+  max-height: 380px;
+  overflow: auto;
+}
+.logv > div {
+  display: grid;
+  grid-template-columns: 66px 84px 54px minmax(0, 1fr);
+  gap: 10px;
+  padding: 0 14px;
+  white-space: nowrap;
+}
+.logv > div > :last-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+table.t {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+table.t th {
+  text-align: left;
+  font-weight: 500;
+  color: var(--text-3);
+  padding: 7px 14px;
+  border-bottom: 1px solid var(--border);
+}
+table.t td {
+  padding: 8px 14px;
+  border-top: 1px solid var(--border);
+  vertical-align: middle;
+}
+table.t tr:first-child td {
+  border-top: 0;
+}
+.btn.danger {
+  color: var(--err);
+  border-color: var(--err-border);
+  background: var(--err-bg);
+}
+.panel.danger {
+  border-color: var(--err-border);
+}
+.mug {
+  position: relative;
+}
+.mug .del {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  width: 16px;
+  height: 16px;
+  border-radius: 4px;
+  border: 0;
+  padding: 0;
+  display: none;
+  place-items: center;
+  background: rgba(0, 0, 0, 0.7);
+  color: var(--text);
+}
+.mug:hover .del,
+.mug .del:focus-visible {
+  display: grid;
+}
+.crop {
+  position: relative;
+  width: 280px;
+  height: 280px;
+  margin: 0 auto;
+  border-radius: var(--r);
+  overflow: hidden;
+  background: var(--well);
+}
+.crop img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transform-origin: center;
+}
+.crop::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.4);
+  border-radius: var(--r);
+  pointer-events: none;
+}
+details.adv > summary {
+  cursor: pointer;
+  padding: 10px 14px;
+  color: var(--text-2);
+  list-style: none;
+}
+details.adv > summary::-webkit-details-marker {
+  display: none;
+}
+details.adv[open] > summary {
+  border-bottom: 1px solid var(--border);
+}
+.tabs {
+  display: flex;
+  gap: 2px;
+  border-bottom: 1px solid var(--border);
+  margin-bottom: 16px;
+}
+.tabs button {
+  background: transparent;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  padding: 8px 10px;
+  color: var(--text-2);
+  font-size: 13px;
+  margin-bottom: -1px;
+}
+.tabs button[aria-selected='true'] {
+  color: var(--text);
+  border-bottom-color: var(--text);
+}
+.tabs button:hover {
+  color: var(--text);
+}
+.mugs {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+.mugs .mug img {
+  width: 48px;
+  height: 48px;
+  border-radius: var(--r-sm);
+  object-fit: cover;
+  display: block;
+}
+.daymap .axis {
+  margin-left: 0;
+}
+.sched-sum {
+  font-size: 12px;
+  white-space: normal;
+}
+.section-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-2);
+  margin: 24px 0 10px;
+}
+
+/* ---- Bluetooth accessories ------------------------------------------- */
+.ble-acc {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--r);
+}
+.ble-acc .kv {
+  grid-template-columns: 140px minmax(0, 1fr);
+}
+.ble-form {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 10px;
+  margin-top: 8px;
+}
+.ble-form label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
 }

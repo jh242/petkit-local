@@ -162,3 +162,20 @@ def test_a_longer_w5_status_yields_the_fields_the_longer_firmware_adds():
     assert out["todayPumpRunTime"] == 83460
     assert out["smartWorkingTime"] == 15
     assert out["smartSleepTime"] == 25
+
+
+async def test_stale_devices_go_offline_without_home_assistant():
+    """With no HA broker (the VPS) nothing else ever cleared `online`: a feeder
+    that lost power stayed online in the portal until the next restart."""
+    from petkit_local.devices.registry import DeviceRegistry
+    from petkit_local.ha.publisher import mark_stale_offline
+
+    reg = DeviceRegistry()
+    gone = reg.get_or_create(1, "d4sh", serial_number="A")
+    alive = reg.get_or_create(2, "t5", serial_number="B")
+    gone.online = alive.online = True
+    gone.last_heartbeat = 1000.0
+    alive.last_heartbeat = 1080.0
+    flipped = await mark_stale_offline(reg, None, timeout=90, now=1100.0)
+    assert flipped == [gone]
+    assert gone.online is False and alive.online is True

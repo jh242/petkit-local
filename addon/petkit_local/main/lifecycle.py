@@ -18,6 +18,7 @@ from urllib.parse import urlparse
 from aiohttp import web
 
 from petkit_local.events.ingest import _MODULE_TYPE_TO_CATEGORY, backfill_event_rows
+from petkit_local.ha.publisher import availability_watchdog
 from petkit_local.http.bucket import create_bucket_app
 from petkit_local.http.handlers.upload_file_info import wait_for_pending as wait_for_media_tasks
 from petkit_local.media.retention import RetentionSweeper
@@ -221,8 +222,11 @@ async def start_background(services: Services, app_instance: web.Application) ->
 
     if ha_publisher:
         _spawn(app_instance, "ha-publisher", ha_publisher.start())
-        _spawn(app_instance, "availability-watchdog",
-               ha_publisher.availability_watchdog(config.offline_timeout))
+    # Runs with or without HA: it is the only thing that ever sets `online`
+    # False, and the portal and /api/v1 read that flag too.
+    _spawn(app_instance, "availability-watchdog",
+           availability_watchdog(registry, hub, config.offline_timeout,
+                                 publish=ha_publisher.publish_availability if ha_publisher else None))
 
     # A BLE accessory reports only when we tell its parent to open a
     # session. Reacting to the parent's own traffic is not enough — a

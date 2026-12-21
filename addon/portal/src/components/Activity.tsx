@@ -222,7 +222,7 @@ export function EventRows({
   empty: string;
   showDevice?: boolean;
 }) {
-  const { clip, setClip } = useStore();
+  const { clip, setClip, unitDisplay } = useStore();
   const byId = new Map(devices.map(d => [d.id, d]));
   if (!events.length) return <div className="panel-body t3">{empty}</div>;
   return (
@@ -241,7 +241,7 @@ export function EventRows({
           </div>
         ) : null;
         const open = clip?.id === e.id;
-        const meta = eventMeta(e);
+        const meta = eventMeta(e, unitDisplay);
         const cells = (
           <>
             <span className="mono t2">{hm(e.display_ts)}</span>

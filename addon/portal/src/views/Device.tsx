@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { adminUrl, api, type Device, type DeviceDetail, type ScheduleTarget } from '../api';
+import { adminApi, api, type Device, type DeviceDetail } from '../api';
 import { EventRows } from '../components/Activity';
 import {
   ActionButton,
@@ -10,9 +10,12 @@ import {
   LITTER_ACTIONS,
 } from '../components/Actions';
 import { CameraTile } from '../components/CameraTile';
-import { useStore } from '../store';
+import { scheduleSummary } from '../components/ScheduleEditors';
+import { useStore, type DeviceTab, type Route } from '../store';
+import { AdvancedTab, SettingsTab, useAdminDetail } from './DeviceAdmin';
 import { ago, hm, Icon, kindLabel, pad, shortName, useNow } from '../util';
 import { openLatestClip } from './Cameras';
+import { fmtQty, quantityOf, type UnitDisplay } from '../units';
 
 const PREFERRED: Record<string, string[]> = {
   litter: ['litter_weight', 'waste_bin', 'n60_spray_days', 'rssi', 'last_visit', 'device_status'],
@@ -27,7 +30,9 @@ const PREFERRED: Record<string, string[]> = {
   ],
 };
 
-function fmt(v: unknown, unit: string | null, binary = false) {
+function fmt(v: unknown, unit: string | null, binary = false, key = '', u?: UnitDisplay) {
+  const q = u && typeof v === 'number' ? quantityOf(key, unit) : null;
+  if (q && u) return fmtQty(q, v as number, u);
   if (binary && (v === 0 || v === 1 || v === '0' || v === '1')) return Number(v) ? 'Yes' : 'No';
   if (v === true) return 'Yes';
   if (v === false) return 'No';
@@ -46,6 +51,7 @@ function fmt(v: unknown, unit: string | null, binary = false) {
 
 function Telemetry({ d }: { d: Device }) {
   const now = useNow();
+  const { unitDisplay } = useStore();
   const keys = PREFERRED[d.category] ?? [];
   const rows: [string, React.ReactNode][] = [];
   if (d.is_litter)
@@ -59,7 +65,7 @@ function Telemetry({ d }: { d: Device }) {
     ]);
   for (const k of keys) {
     const s = d.sensors[k];
-    if (s) rows.push([s.name, fmt(s.value, s.unit, s.binary)]);
+    if (s) rows.push([s.name, fmt(s.value, s.unit, s.binary, k, unitDisplay)]);
   }
   const rest = Object.entries(d.sensors).filter(([k]) => !keys.includes(k));
   return (
@@ -93,7 +99,7 @@ function Telemetry({ d }: { d: Device }) {
             {rest.map(([k, s]) => (
               <div key={k}>
                 <dt>{s.name}</dt>
-                <dd>{fmt(s.value, s.unit, s.binary)}</dd>
+                <dd>{fmt(s.value, s.unit, s.binary, k, unitDisplay)}</dd>
               </div>
             ))}
           </dl>
@@ -171,67 +177,26 @@ function Controls({ d, detail }: { d: Device; detail: DeviceDetail | null }) {
   );
 }
 
-const minToHm = (m: unknown) =>
-  typeof m === 'number' ? `${pad(Math.floor(m / 60) % 24)}:${pad(m % 60)}` : '?';
-const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
-
-function scheduleLines(s: ScheduleTarget): string[] {
-  const v = s.value as unknown;
-  if (s.kind === 'ranges' && Array.isArray(v))
-    return v.map(r => (Array.isArray(r) ? `${minToHm(r[0])}–${minToHm(r[1])}` : '?'));
-  if (s.kind === 'weekly' && Array.isArray(v))
-    return v.map((g: { enable?: number; rpt?: string; time?: number[][] }) => {
-      const days = String(g.rpt ?? '')
-        .split(',')
-        .map(x => DAYS[Number(x) - 1])
-        .filter(Boolean)
-        .join(' · ');
-      const times = (g.time ?? []).map(r => `${minToHm(r[0])}–${minToHm(r[1])}`).join(', ');
-      return `${g.enable ? '' : 'Off · '}${days || 'Daily'} · ${times}`;
-    });
-  if (s.kind === 'points' && Array.isArray(v))
-    return [`${v.length} scheduled job${v.length === 1 ? '' : 's'}`];
-  if (s.kind === 'feed') {
-    const n = ((v as { schedule?: unknown[] })?.schedule ?? []).length;
-    return [`${n} meal plan${n === 1 ? '' : 's'}`];
-  }
-  return [];
-}
-
-function Schedules({ detail }: { detail: DeviceDetail | null }) {
-  const { session } = useStore();
-  const list = (detail?.schedules ?? []).map(s => ({ s, lines: scheduleLines(s) }));
+function Schedules({ detail, nav }: { detail: DeviceDetail | null; nav: (r: Route) => void }) {
   return (
-    <section className="panel" aria-label="Schedule">
+    <section className="panel" aria-label="Schedules">
       <div className="panel-head">
-        <h2>Schedule</h2>
-        <a className="btn ghost" href={adminUrl(session)} target="_blank" rel="noreferrer">
-          Edit in Admin Console
-          <Icon name="out" size={12} />
-        </a>
+        <h2>Schedules</h2>
+        <button type="button" className="btn" onClick={() => nav({ view: 'schedules' })}>
+          <Icon name="cal" size={12} />
+          Edit on Schedules
+        </button>
       </div>
       {detail === null ? (
         <div className="skeleton">Loading…</div>
-      ) : list.length ? (
+      ) : detail.schedules.length ? (
         <div className="rows">
-          {list.map(({ s, lines }) => (
-            <div
-              key={s.target}
-              className="row"
-              style={{ padding: '8px 14px', alignItems: 'flex-start' }}
-            >
-              <div className="grow">
-                <div className="trunc">{s.name}</div>
-                {lines.length ? (
-                  lines.map((l, i) => (
-                    <div key={i} className="t3 mono sched-line trunc">
-                      {l}
-                    </div>
-                  ))
-                ) : (
-                  <div className="t3">Not set</div>
-                )}
-              </div>
+          {detail.schedules.map(s => (
+            <div key={s.target} className="sched-row">
+              <span className="trunc">{s.name}</span>
+              <span className="t3 mono trunc" style={{ fontSize: 12, maxWidth: 260 }}>
+                {scheduleSummary(s)}
+              </span>
             </div>
           ))}
         </div>
@@ -242,7 +207,21 @@ function Schedules({ detail }: { detail: DeviceDetail | null }) {
   );
 }
 
-export function DeviceView({ id }: { id: number }) {
+const TABS: [DeviceTab, string][] = [
+  ['overview', 'Overview'],
+  ['settings', 'Settings'],
+  ['advanced', 'Advanced'],
+];
+
+export function DeviceView({
+  id,
+  tab,
+  nav,
+}: {
+  id: number;
+  tab: DeviceTab;
+  nav: (r: Route) => void;
+}) {
   const { devices, events, pending, setClip, say } = useStore();
   const d = devices?.find(x => x.id === id);
   const [detail, setDetail] = useState<DeviceDetail | null>(null);
@@ -261,6 +240,20 @@ export function DeviceView({ id }: { id: number }) {
       clearInterval(t);
     };
   }, [id, pickupKey]);
+  const [admin, , reloadAdmin] = useAdminDetail(id, tab !== 'overview', pickupKey);
+  const isCam = !!d?.is_camera;
+  const [talk, setTalk] = useState(false);
+  useEffect(() => {
+    if (!isCam) return setTalk(false);
+    let live = true;
+    adminApi.patchers(id).then(
+      r => live && setTalk(!!r.patchers.talk?.applied),
+      () => live && setTalk(false),
+    );
+    return () => {
+      live = false;
+    };
+  }, [id, isCam]);
 
   if (!devices) return <div className="page skeleton">Loading…</div>;
   if (!d) return <div className="page t2">No device {id} on this server.</div>;
@@ -290,34 +283,54 @@ export function DeviceView({ id }: { id: number }) {
           </p>
         </div>
       </header>
-      <div className="cols">
-        <div className="stack">
-          {d.is_camera && (
-            <CameraTile
-              device={d}
-              variant="device"
-              onLatestClip={() => openLatestClip(events, d, setClip, say)}
-            />
-          )}
-          <section className="panel" aria-label={histTitle}>
-            <div className="panel-head">
-              <h2>{histTitle} · last two days</h2>
-              {mine[0] && <span className="t3 mono">latest {hm(mine[0].display_ts)}</span>}
-            </div>
-            <EventRows
-              events={mine}
-              devices={devices}
-              empty="Nothing recorded in the last two days."
-              showDevice={false}
-            />
-          </section>
-        </div>
-        <div className="stack">
-          <Telemetry d={d} />
-          <Controls d={d} detail={detail} />
-          <Schedules detail={detail} />
-        </div>
+      <div className="tabs" role="tablist" aria-label="Device sections">
+        {TABS.map(([k, l]) => (
+          <button
+            key={k}
+            type="button"
+            role="tab"
+            aria-selected={tab === k}
+            onClick={() => nav({ view: 'device', id, tab: k })}
+          >
+            {l}
+          </button>
+        ))}
       </div>
+      {tab === 'settings' ? (
+        <SettingsTab dev={d} detail={admin} reload={() => void reloadAdmin()} />
+      ) : tab === 'advanced' ? (
+        <AdvancedTab dev={d} detail={admin} reload={() => void reloadAdmin()} nav={nav} />
+      ) : (
+        <div className="cols">
+          <div className="stack">
+            {d.is_camera && (
+              <CameraTile
+                device={d}
+                variant="device"
+                talk={talk}
+                onLatestClip={() => openLatestClip(events, d, setClip, say)}
+              />
+            )}
+            <section className="panel" aria-label={histTitle}>
+              <div className="panel-head">
+                <h2>{histTitle} · last two days</h2>
+                {mine[0] && <span className="t3 mono">latest {hm(mine[0].display_ts)}</span>}
+              </div>
+              <EventRows
+                events={mine}
+                devices={devices}
+                empty="Nothing recorded in the last two days."
+                showDevice={false}
+              />
+            </section>
+          </div>
+          <div className="stack">
+            <Telemetry d={d} />
+            <Controls d={d} detail={detail} />
+            <Schedules detail={detail} nav={nav} />
+          </div>
+        </div>
+      )}
     </div>
   );
 }

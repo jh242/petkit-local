@@ -379,8 +379,8 @@ async def test_a_feeding_schedule_is_stored_and_pushed():
         status, out = await _save(c, "feed_schedule", payload)
         assert status == 200
         # Stored as sent, plus the v:2 stamp that marks it seconds-based
-        # (feed.migrate_minute_schedule).
-        assert reg.get(1).config["feed_schedule"] == {**payload, "v": 2}
+        # (feed.migrate_minute_schedule), and the server's own one-off list.
+        assert reg.get(1).config["feed_schedule"] == {**payload, "v": 2, "deferred": []}
         assert bridge.sent
         _did, suffix, envelope = bridge.sent[0]
         assert suffix == "property/set"
@@ -511,6 +511,23 @@ async def test_a_feeding_schedule_keeps_the_devices_own_bookkeeping():
                     {"schedule": [], "nextTick": 99, "latest": [{"id": 7}]})
         stored = reg.get(1).config["feed_schedule"]
         assert stored["nextTick"] == 99 and stored["latest"] == [{"id": 7}]
+    finally:
+        await c.close()
+
+
+async def test_saving_a_feeding_schedule_keeps_the_one_off_feeds():
+    """An editor opened before a one-off feed was added still holds the old
+    `deferred` list; saving it must not erase the new feed."""
+    app, reg, bridge = _panel("d4sh")
+    c = await _client(app)
+    try:
+        reg.get(1).config["feed_schedule"] = {
+            "schedule": [], "deferred": [{"id": "d_1", "a1": 1, "a2": 0, "fire_at": 9e9}]}
+        await _save(c, "feed_schedule", {"schedule": [], "deferred": []})
+        assert [f["id"] for f in reg.get(1).config["feed_schedule"]["deferred"]] == ["d_1"]
+        # Nor can a client add one through this route.
+        await _save(c, "feed_schedule", {"schedule": [], "deferred": [{"id": "x"}]})
+        assert [f["id"] for f in reg.get(1).config["feed_schedule"]["deferred"]] == ["d_1"]
     finally:
         await c.close()
 

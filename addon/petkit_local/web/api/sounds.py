@@ -33,7 +33,12 @@ MAX_SOUNDS_PER_DEVICE = 10
 
 
 def _sounds_dir(request: web.Request, device_id: int) -> str:
-    data_dir = request.app["cfg"].get("data_dir", "/data")
+    # Called from both apps: the panel keeps its config under "cfg", the device
+    # API (`dev_sound_get`, `http/handlers/stubs.py`) under "config". Reading
+    # only "cfg" made every dev_sound_get a KeyError, so no device ever saw a
+    # custom sound.
+    cfg = request.app["cfg"] if "cfg" in request.app else request.app["config"]
+    data_dir = cfg.get("data_dir", "/data")
     return os.path.join(data_dir, "sounds", str(device_id))
 
 

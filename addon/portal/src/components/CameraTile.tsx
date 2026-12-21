@@ -1,19 +1,19 @@
 import { useEffect, useRef } from 'react';
 import type { Device } from '../api';
-import { mediaUrl } from '../api';
+import { mediaUrl, ROOT } from '../api';
 import { camState, useStore } from '../store';
+import { TalkButton } from './Talk';
 import { ago, camAspect, camRes, hms, Icon, nowSec, shortName, useNow } from '../util';
+import { borrowLive, returnLive } from '../lib/livePool';
+
+/** go2rtc's MSE WebSocket for a device, behind the same auth as `/live/`. */
+const liveWsUrl = (id: number) => {
+  const u = new URL(`${ROOT}live/api/ws?src=${id}`, window.location.href);
+  u.protocol = u.protocol === 'https:' ? 'wss:' : 'ws:';
+  return u.toString();
+};
 
 const CONNECT_SECONDS = 6;
-
-/** The `<video>` inside go2rtc's same-origin stream page, when we can reach it. */
-function videoIn(frame: HTMLIFrameElement | null): HTMLVideoElement | null {
-  try {
-    return frame?.contentDocument?.querySelector('video') ?? null;
-  } catch {
-    return null; // cross-origin: fall back to the timer
-  }
-}
 
 /**
  * One camera. Nothing goes live until asked: a live stream costs the camera
@@ -26,29 +26,35 @@ export function CameraTile({
   focused,
   onFocus,
   onLatestClip,
+  talk,
 }: {
   device: Device;
   variant: 'grid' | 'device';
   focused?: boolean;
   onFocus?: () => void;
   onLatestClip: () => void;
+  /** The `talk` patcher is applied: offer hold-to-talk. */
+  talk?: boolean;
 }) {
   const { cams, setCam, snaps, say } = useStore();
   const c = cams[d.id];
   const st = camState(d, c);
   const now = useNow();
-  const frameRef = useRef<HTMLIFrameElement>(null);
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+  const slotRef = useRef<HTMLDivElement>(null);
+  const mutedRef = useRef(true);
+  mutedRef.current = c?.muted ?? true;
   const snap = snaps[d.id];
   const liveOn = st === 'live' || st === 'connecting';
   const canLive = st !== 'offline' && st !== 'unavailable';
-  const src = d.live_stream?.mse_path ? `${d.live_stream.mse_path}&mode=mse` : null;
+  const wsUrl = d.live_stream?.mse_path ? liveWsUrl(d.id) : null;
 
   // connecting -> live: when the stream's video plays, or after the cooldown.
   useEffect(() => {
     if (st !== 'connecting') return;
     const t = window.setTimeout(() => setCam(d.id, { mode: 'live' }), CONNECT_SECONDS * 1000);
     const poll = window.setInterval(() => {
-      const v = videoIn(frameRef.current);
+      const v = videoRef.current;
       if (v && !v.paused && v.readyState >= 3) setCam(d.id, { mode: 'live' });
     }, 500);
     return () => {
@@ -57,6 +63,28 @@ export function CameraTile({
     };
   }, [st, d.id, setCam]);
 
+  // The player lives in lib/livePool.ts and outlives this tile, so changing
+  // view or focusing a camera does not reconnect the stream.
+  useEffect(() => {
+    const slot = slotRef.current;
+    if (!liveOn || !wsUrl || !slot) return;
+    const v = borrowLive(wsUrl, slot);
+    v.muted = mutedRef.current;
+    videoRef.current = v;
+    return () => {
+      videoRef.current = null;
+      returnLive(wsUrl, slot);
+    };
+  }, [liveOn, wsUrl]);
+
+  // Always-on: the server holds the stream open, so there is no device cost to
+  // watching and no cooldown to wait out. Go live by default; a Pause sticks.
+  const alwaysOn = !!d.live_stream?.always_on;
+  useEffect(() => {
+    if (alwaysOn && canLive && d.online && (!c || c.mode === 'snapshot'))
+      setCam(d.id, { mode: 'connecting', connectAt: nowSec() });
+  }, [alwaysOn, canLive, d.online, c, d.id, setCam]);
+
   // The device went offline or lost its stream: drop back to a still.
   useEffect(() => {
     if (!canLive && c && (c.mode === 'live' || c.mode === 'connecting'))
@@ -64,7 +92,7 @@ export function CameraTile({
   }, [canLive, c, d.id, setCam]);
 
   useEffect(() => {
-    const v = videoIn(frameRef.current);
+    const v = videoRef.current;
     if (v && c) v.muted = c.muted;
   }, [c, st]);
 
@@ -82,7 +110,7 @@ export function CameraTile({
     if (!liveOn) return;
     // Keep the last frame we showed as the paused still, when it is readable.
     let frame: string | null = null;
-    const v = videoIn(frameRef.current);
+    const v = videoRef.current;
     if (v && v.videoWidth) {
       try {
         const cv = document.createElement('canvas');
@@ -102,13 +130,13 @@ export function CameraTile({
     live: (
       <span className="hud glass">
         <span className="dot ok pulse" />
-        LIVE MSE
+        LIVE
       </span>
     ),
     connecting: (
       <span className="hud glass" role="status">
         <span className="dot pulse" style={{ background: 'var(--text)' }} />
-        CONNECTING MSE… {Math.max(0, CONNECT_SECONDS - Math.floor(now - (c?.connectAt ?? now)))}s
+        CONNECTING… {Math.max(0, CONNECT_SECONDS - Math.floor(now - (c?.connectAt ?? now)))}s
       </span>
     ),
     paused: (
@@ -149,13 +177,11 @@ export function CameraTile({
           ) : (
             <div className="empty">No snapshot yet</div>
           )}
-          {liveOn && src && (
-            <iframe
-              ref={frameRef}
-              src={src}
-              title={`${shortName(d)} live stream`}
-              className={st === 'live' ? '' : 'hidden'}
-              allow="autoplay"
+          {liveOn && wsUrl && (
+            <div
+              ref={slotRef}
+              className={`live-slot ${st === 'live' ? '' : 'hidden'}`}
+              aria-label={`${shortName(d)} live stream`}
             />
           )}
           <span className="osd">
@@ -196,17 +222,20 @@ export function CameraTile({
               disabled={!canLive}
               onClick={start}
               title={
-                canLive
-                  ? 'Start live MSE (uses about 82% of this camera’s CPU)'
-                  : 'Live stream not available for this camera'
+                !canLive
+                  ? 'Live stream not available for this camera'
+                  : alwaysOn
+                    ? 'Live: the server keeps this camera streaming'
+                    : 'Watch live'
               }
             >
-              Live MSE
+              Live
             </button>
             <button type="button" aria-pressed={!liveOn} disabled={!liveOn} onClick={pause}>
               Pause
             </button>
           </div>
+          {talk && variant === 'device' && d.online && <TalkButton device={d} />}
           {st === 'live' && (
             <button
               type="button"
